@@ -29,6 +29,15 @@ services:
       timeout: 5s
       retries: 12
 
+  migrate:
+    build: ./backend
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   api:
     build: ./backend
     environment:
@@ -41,8 +50,8 @@ services:
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       rabbitmq:
         condition: service_healthy
     healthcheck:
@@ -60,8 +69,8 @@ services:
       HOLD_MINUTES: ${HOLD_MINUTES:-10}
       EXPIRY_POLL_SECONDS: ${EXPIRY_POLL_SECONDS:-5}
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       rabbitmq:
         condition: service_healthy
 
@@ -74,8 +83,8 @@ services:
       HOLD_MINUTES: ${HOLD_MINUTES:-10}
       MAX_EVENT_ATTEMPTS: ${MAX_EVENT_ATTEMPTS:-3}
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       rabbitmq:
         condition: service_healthy
 

@@ -10,12 +10,11 @@ Requirements: Docker Desktop with a running engine and Docker Compose. Copy `.en
 Copy-Item .env.example .env
 docker compose config --quiet
 docker compose up --build -d
-docker compose exec api alembic upgrade head
 docker compose exec api python -m app.seed
 docker compose ps
 ```
 
-Open `http://localhost:5173` for the frontend, `http://localhost:8000/docs` for interactive API documentation, and `http://localhost:8000/health` for the API health check. RabbitMQ Management is at `http://localhost:15672` using the credentials from `.env`. PostgreSQL and RabbitMQ data use named Docker volumes; PostgreSQL is only exposed inside the Compose network. `scheduler` and `worker` start with Compose. Run the migration before using reservation endpoints; the scheduler retries until the schema exists.
+Open `http://localhost:5173` for the frontend. Its `/api` path forwards to FastAPI, so `http://localhost:5173/api/docs` and `http://localhost:5173/api/health` use the same browser origin. The API also remains available directly at `http://localhost:8000`. RabbitMQ Management is at `http://localhost:15672` using the credentials from `.env`. PostgreSQL and RabbitMQ data use named Docker volumes; PostgreSQL is only exposed inside the Compose network. Compose runs the one-shot `migrate` service before API, scheduler, and worker startup. It is safe to rerun; demo seeding remains an explicit command.
 
 The seed command can be rerun without duplicating its data. It creates six listings across items, services, and activities and three accounts: `alex@example.test`, `sam@example.test`, and `taylor@example.test`. Each uses the `DEMO_PASSWORD` value in `.env`. Use `POST /auth/login` to get a bearer token, then send it in the `Authorization` header for write and personal activity endpoints. The example `.env` values are for local development only.
 
@@ -23,7 +22,7 @@ The seed command can be rerun without duplicating its data. It creates six listi
 
 ```powershell
 docker compose exec api pytest -q
-docker compose ps
+docker compose ps -a
 docker compose logs --tail 30 worker scheduler
 ```
 
