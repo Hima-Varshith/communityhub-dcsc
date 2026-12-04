@@ -36,6 +36,8 @@ services:
       RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/
       APP_SECRET: ${APP_SECRET}
       HOLD_MINUTES: ${HOLD_MINUTES:-10}
+      TOKEN_HOURS: ${TOKEN_HOURS:-12}
+      DEMO_PASSWORD: ${DEMO_PASSWORD}
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
