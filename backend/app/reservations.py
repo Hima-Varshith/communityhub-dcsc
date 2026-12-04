@@ -4,6 +4,7 @@ from datetime import timedelta
 from fastapi.responses import JSONResponse
 
 from app.db import connect
+from app.events import queue_notification, queue_waitlist_check
 
 
 def conflict(code: str, message: str, status_code: int = 409) -> JSONResponse:
@@ -45,6 +46,7 @@ def lock_listing_and_expire(conn, listing_id: int) -> tuple[dict | None, object]
             (current_time, [row["id"] for row in expired]),
         )
         listing["allocated_count"] -= count
+        queue_waitlist_check(conn, listing_id)
     return listing, current_time
 
 
@@ -136,6 +138,7 @@ def reservation_action(reservation_id: int, user_id: int, action: str) -> dict |
                 """,
                 (current_time, reservation_id),
             )
+            queue_notification(conn, reservation, "RESERVATION_CONFIRMED")
             return reservation
         if reservation["status"] == "CANCELLED":
             return reservation
@@ -159,6 +162,8 @@ def reservation_action(reservation_id: int, user_id: int, action: str) -> dict |
             """,
             (current_time, reservation_id),
         )
+        queue_notification(conn, reservation, "RESERVATION_CANCELLED")
+        queue_waitlist_check(conn, listing["id"])
         return reservation
 
 
@@ -205,6 +210,8 @@ def join_waitlist(listing_id: int, user_id: int) -> dict | JSONResponse:
             "SELECT count(*) AS value FROM waitlist_entries WHERE listing_id = %s AND status = 'WAITING'",
             (listing_id,),
         ).fetchone()["value"]
+        if listing["allocated_count"] < listing["capacity"]:
+            queue_waitlist_check(conn, listing_id)
         return entry
 
 

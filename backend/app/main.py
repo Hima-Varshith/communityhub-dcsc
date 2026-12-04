@@ -145,3 +145,16 @@ def get_my_reservations(user: dict = Depends(current_user)) -> list[dict]:
 @app.get("/me/waitlist")
 def get_my_waitlist(user: dict = Depends(current_user)) -> list[dict]:
     return my_waitlist(user["id"])
+
+
+@app.get("/me/notifications")
+def get_my_notifications(user: dict = Depends(current_user)) -> list[dict]:
+    with connect() as conn:
+        return conn.execute(
+            """
+            SELECT id, listing_id, reservation_id, kind, message, created_at
+            FROM notifications WHERE user_id = %s
+            ORDER BY created_at DESC, id DESC LIMIT 100
+            """,
+            (user["id"],),
+        ).fetchall()
