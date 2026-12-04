@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, request, type Category, type Listing, type Notification, type OfferMode, type Reservation, type Session, type WaitlistEntry } from "./api";
 
 type Screen = "browse" | "detail" | "create" | "activity" | "login";
@@ -53,6 +53,7 @@ export default function App() {
   const [waitlist, setWaitlist] = useState<WaitlistEntry[]>([]);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(false);
+  const activityLoaded = useRef(false);
   const [busy, setBusy] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -72,7 +73,7 @@ export default function App() {
     let active = true;
     async function load() {
       if (screen !== "browse" && screen !== "detail" && screen !== "activity") return;
-      setLoading(true);
+      setLoading(screen !== "activity" || !activityLoaded.current);
       try {
         if (screen === "browse") {
           const query = filter === "ALL" ? "" : `?category=${filter}`;
@@ -88,12 +89,12 @@ export default function App() {
             request<Notification[]>("/me/notifications", session.access_token),
             request<Listing[]>("/listings"),
           ]);
-          if (active) { setReservations(held); setWaitlist(queued); setNotifications(notes); setListings(all); }
+          if (active) { setReservations(held); setWaitlist(queued); setNotifications(notes); setListings(all); activityLoaded.current = true; }
         }
       } catch (caught) {
         if (active) {
           if (caught instanceof ApiError && caught.status === 401 && session) {
-            sessionStorage.removeItem("communityhub.session"); setSession(null); setScreen("login");
+            sessionStorage.removeItem("communityhub.session"); setSession(null); setScreen("login"); activityLoaded.current = false;
             setError("Your session ended. Please sign in again.");
           } else setError(errorText(caught));
         }
@@ -103,6 +104,14 @@ export default function App() {
     return () => { active = false; };
   }, [screen, filter, selectedId, session, refreshKey]);
 
+  useEffect(() => {
+    if (screen !== "activity" || !session) return;
+    const timer = window.setInterval(() => {
+      if (!document.hidden) setRefreshKey((value) => value + 1);
+    }, 10_000);
+    return () => window.clearInterval(timer);
+  }, [screen, session]);
+
   function navigate(next: Screen) {
     setError(null); setNotice(null);
     setScreen((next === "create" || next === "activity") && !session ? "login" : next);
@@ -110,12 +119,12 @@ export default function App() {
   function openListing(id: number) { setSelectedId(id); setSelected(null); navigate("detail"); }
   function logout() {
     sessionStorage.removeItem("communityhub.session"); setSession(null);
-    setReservations([]); setWaitlist([]); setNotifications([]); navigate("browse");
+    setReservations([]); setWaitlist([]); setNotifications([]); activityLoaded.current = false; navigate("browse");
   }
   function reportError(caught: unknown) {
     if (caught instanceof ApiError && caught.status === 401 && session) {
       sessionStorage.removeItem("communityhub.session");
-      setSession(null); setScreen("login");
+      setSession(null); setScreen("login"); activityLoaded.current = false;
       setError("Your session ended. Please sign in again.");
     } else setError(errorText(caught));
   }

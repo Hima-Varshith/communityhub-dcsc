@@ -1,6 +1,6 @@
 # CommunityHub implementation plan
 
-**Status:** Documentation is committed on `master`; `feat/mvp-foundation` is the implementation branch. Phases 0–2 and Phase 3A are locally verified; the Phase 3 UI and later phases remain planned. This roadmap is based on `PROJECT_CONTEXT_FOR_CODEX.md`, the six-page `docs/DCSC_Project_Proposal_Fall26.pdf`, and an inspection of the repository. Phases are ordered by dependency and acceptance criteria for a two-person team. Discuss each checkpoint before implementation; request explicit approval before file changes and before commits.
+**Status:** Documentation is committed on `master`; `feat/mvp-foundation` is the implementation branch. Phases 0–3 are locally verified; cloud deployment and optional integrations remain planned. This roadmap is based on `PROJECT_CONTEXT_FOR_CODEX.md`, the six-page `docs/DCSC_Project_Proposal_Fall26.pdf`, and an inspection of the repository. Phases are ordered by dependency and acceptance criteria for a two-person team. Discuss each checkpoint before implementation; request explicit approval before file changes and before commits.
 
 ## Finish line and scope
 
