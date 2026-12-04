@@ -1,10 +1,15 @@
+import logging
+import uuid
 from typing import Literal
 
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, HTTPException, UploadFile, status
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
+from google.api_core.exceptions import GoogleAPICallError
+from google.auth.exceptions import GoogleAuthError
 
 from app.auth import create_token, current_user, verify_password
+from app import cache, images
 from app.db import connect
 from app.reservations import (
     join_waitlist,
@@ -16,6 +21,7 @@ from app.reservations import (
 from app.schemas import ListingCreate, LoginRequest
 
 app = FastAPI(title="CommunityHub API")
+logger = logging.getLogger(__name__)
 
 
 @app.exception_handler(RequestValidationError)
@@ -36,7 +42,9 @@ LISTING_VIEW = """
     SELECT l.id, l.owner_id, u.display_name AS owner_name, l.category,
            l.offer_mode, l.title, l.description, l.capacity,
            l.capacity - l.allocated_count AS available_count,
-           l.price_cents, l.starts_at, l.ends_at, l.created_at
+           l.price_cents, l.starts_at, l.ends_at, l.created_at,
+           CASE WHEN l.image_object_name IS NULL THEN NULL
+                ELSE '/listings/' || l.id || '/image' END AS image_path
     FROM listings l JOIN users u ON u.id = l.owner_id
 """
 
@@ -78,6 +86,18 @@ def login(body: LoginRequest) -> dict | JSONResponse:
 def list_listings(
     category: Literal["ITEM", "SERVICE", "ACTIVITY"] | None = None,
 ) -> list[dict]:
+    key = category or "all"
+    cached = cache.get(key)
+    if cached is not None:
+        if not cached:
+            return cached
+        with connect() as conn:
+            available = conn.execute(
+                "SELECT id, capacity - allocated_count AS available_count FROM listings WHERE id = ANY(%s)",
+                ([listing["id"] for listing in cached],),
+            ).fetchall()
+        counts = {row["id"]: row["available_count"] for row in available}
+        return [{**listing, "available_count": counts[listing["id"]]} for listing in cached if listing["id"] in counts]
     sql = LISTING_VIEW
     params: tuple = ()
     if category is not None:
@@ -85,15 +105,28 @@ def list_listings(
         params = (category,)
     sql += " ORDER BY l.created_at DESC, l.id DESC LIMIT 100"
     with connect() as conn:
-        return conn.execute(sql, params).fetchall()
+        listings = conn.execute(sql, params).fetchall()
+    cache.put(key, listings)
+    return listings
 
 
 @app.get("/listings/{listing_id}")
 def get_listing(listing_id: int) -> dict:
+    cached = cache.get(str(listing_id))
+    if cached is not None:
+        with connect() as conn:
+            count = conn.execute(
+                "SELECT capacity - allocated_count AS available_count FROM listings WHERE id = %s",
+                (listing_id,),
+            ).fetchone()
+        if count is None:
+            raise not_found("Listing")
+        return {**cached, "available_count": count["available_count"]}
     with connect() as conn:
         listing = conn.execute(LISTING_VIEW + " WHERE l.id = %s", (listing_id,)).fetchone()
     if listing is None:
         raise not_found("Listing")
+    cache.put(str(listing_id), listing)
     return listing
 
 
@@ -114,7 +147,76 @@ def create_listing(body: ListingCreate, user: dict = Depends(current_user)) -> d
                 body.starts_at, body.ends_at,
             ),
         ).fetchone()
-        return conn.execute(LISTING_VIEW + " WHERE l.id = %s", (created["id"],)).fetchone()
+        listing = conn.execute(LISTING_VIEW + " WHERE l.id = %s", (created["id"],)).fetchone()
+    cache.invalidate_collections()
+    return listing
+
+
+@app.post("/listings/{listing_id}/image", status_code=status.HTTP_201_CREATED)
+def add_listing_image(listing_id: int, file: UploadFile, user: dict = Depends(current_user)) -> dict:
+    with connect() as conn:
+        listing = conn.execute(
+            "SELECT owner_id, image_object_name FROM listings WHERE id = %s", (listing_id,)
+        ).fetchone()
+    if listing is None:
+        raise not_found("Listing")
+    if listing["owner_id"] != user["id"]:
+        raise HTTPException(403, detail={"code": "FORBIDDEN", "message": "Only the owner can add an image."})
+    if listing["image_object_name"] is not None:
+        raise HTTPException(409, detail={"code": "IMAGE_EXISTS", "message": "This listing already has an image."})
+    if not images.enabled():
+        raise HTTPException(503, detail={"code": "IMAGES_DISABLED", "message": "Image upload is not configured."})
+    content_type = file.content_type or ""
+    image_type = images.IMAGE_TYPES.get(content_type)
+    data = file.file.read(images.MAX_IMAGE_BYTES + 1)
+    if image_type is None or not data or len(data) > images.MAX_IMAGE_BYTES or not image_type[1](data):
+        raise HTTPException(422, detail={"code": "INVALID_IMAGE", "message": "Use a JPEG, PNG, or WebP image up to 5 MB."})
+    object_name = f"listings/{listing_id}/{uuid.uuid4().hex}.{image_type[0]}"
+    try:
+        images.upload(object_name, data, content_type)
+    except (GoogleAPICallError, GoogleAuthError, OSError):
+        logger.exception("Listing image upload failed for listing %s", listing_id)
+        raise HTTPException(502, detail={"code": "IMAGE_STORAGE_ERROR", "message": "Image storage is unavailable."})
+    try:
+        with connect() as conn:
+            changed = conn.execute(
+                """UPDATE listings SET image_object_name = %s, image_content_type = %s
+                   WHERE id = %s AND owner_id = %s AND image_object_name IS NULL RETURNING id""",
+                (object_name, content_type, listing_id, user["id"]),
+            ).fetchone()
+    except Exception:
+        try:
+            images.delete(object_name)
+        except Exception:
+            logger.exception("Could not remove orphan image %s", object_name)
+        raise
+    if changed is None:
+        try:
+            images.delete(object_name)
+        except Exception:
+            logger.exception("Could not remove duplicate image %s", object_name)
+        raise HTTPException(409, detail={"code": "IMAGE_EXISTS", "message": "This listing already has an image."})
+    cache.invalidate_listing(listing_id)
+    cache.invalidate_collections()
+    return get_listing(listing_id)
+
+
+@app.get("/listings/{listing_id}/image")
+def get_listing_image(listing_id: int) -> Response:
+    with connect() as conn:
+        listing = conn.execute(
+            "SELECT image_object_name, image_content_type FROM listings WHERE id = %s", (listing_id,)
+        ).fetchone()
+    if listing is None or listing["image_object_name"] is None:
+        raise not_found("Image")
+    if not images.enabled():
+        raise HTTPException(503, detail={"code": "IMAGES_DISABLED", "message": "Image storage is not configured."})
+    try:
+        data = images.download(listing["image_object_name"])
+    except (GoogleAPICallError, GoogleAuthError, OSError):
+        logger.exception("Listing image read failed for listing %s", listing_id)
+        raise HTTPException(502, detail={"code": "IMAGE_STORAGE_ERROR", "message": "Image storage is unavailable."})
+    return Response(content=data, media_type=listing["image_content_type"], headers={"Cache-Control": "private, max-age=60"})
 
 
 @app.post("/listings/{listing_id}/reservations", status_code=status.HTTP_201_CREATED, response_model=None)

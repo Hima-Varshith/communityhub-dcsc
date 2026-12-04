@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ApiError, request, type Category, type Listing, type Notification, type OfferMode, type Reservation, type Session, type WaitlistEntry } from "./api";
+import { ApiError, request, uploadListingImage, type Category, type Listing, type Notification, type OfferMode, type Reservation, type Session, type WaitlistEntry } from "./api";
 
 type Screen = "browse" | "detail" | "create" | "activity" | "login";
 type Filter = Category | "ALL";
@@ -33,7 +33,9 @@ function errorText(error: unknown): string {
 
 function ListingCard({ listing, open }: { listing: Listing; open: () => void }) {
   return <button className="listing-card" onClick={open} type="button">
-    <span className={`listing-art art-${listing.category.toLowerCase()}`} aria-hidden="true"><span>{listing.category[0]}</span></span>
+    <span className={`listing-art art-${listing.category.toLowerCase()}`}>
+      {listing.image_path ? <img alt="" loading="lazy" src={`/api${listing.image_path}`} /> : <span aria-hidden="true">{listing.category[0]}</span>}
+    </span>
     <span className="listing-card-body">
       <span className="eyebrow">{categoryNames[listing.category]} · {meta(listing)}</span>
       <strong>{listing.title}</strong><span className="card-description">{listing.description}</span>
@@ -68,6 +70,8 @@ export default function App() {
   const [price, setPrice] = useState("");
   const [startsAt, setStartsAt] = useState("");
   const [endsAt, setEndsAt] = useState("");
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [detailImageFile, setDetailImageFile] = useState<File | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -159,8 +163,23 @@ export default function App() {
         starts_at: category === "ITEM" ? null : new Date(startsAt).toISOString(),
         ends_at: category === "ITEM" ? null : new Date(endsAt).toISOString(),
       } });
-      setTitle(""); setDescription(""); setCapacity("1"); setPrice(""); setStartsAt(""); setEndsAt("");
-      setSelectedId(result.id); setSelected(result); setNotice("Your listing is live."); setScreen("detail");
+      let posted = result;
+      if (imageFile) {
+        try { posted = await uploadListingImage(result.id, imageFile, session.access_token); }
+        catch (caught) { setError(`Listing posted, but its image could not be added: ${errorText(caught)}`); }
+      }
+      setTitle(""); setDescription(""); setCapacity("1"); setPrice(""); setStartsAt(""); setEndsAt(""); setImageFile(null);
+      setSelectedId(posted.id); setSelected(posted); setNotice("Your listing is live."); setScreen("detail");
+    } catch (caught) { reportError(caught); } finally { setBusy(false); }
+  }
+
+  async function addDetailImage(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!session || !selected || !detailImageFile) return;
+    setError(null); setBusy(true);
+    try {
+      const updated = await uploadListingImage(selected.id, detailImageFile, session.access_token);
+      setSelected(updated); setDetailImageFile(null); setNotice("Image added to your listing.");
     } catch (caught) { reportError(caught); } finally { setBusy(false); }
   }
 
@@ -188,11 +207,11 @@ export default function App() {
       </>}
 
       {screen === "detail" && <section className="content-section detail-section"><button className="back-link" onClick={() => navigate("browse")} type="button">← Back to listings</button>
-        {loading || !selected || selected.id !== selectedId ? <p className="state-card">Loading listing…</p> : <div className="detail-layout"><div className={`detail-art art-${selected.category.toLowerCase()}`} aria-hidden="true"><span>{selected.category[0]}</span></div><div className="detail-copy">
+        {loading || !selected || selected.id !== selectedId ? <p className="state-card">Loading listing…</p> : <div className="detail-layout"><div className={`detail-art art-${selected.category.toLowerCase()}`}>{selected.image_path ? <img alt={selected.title} src={`/api${selected.image_path}`} /> : <span aria-hidden="true">{selected.category[0]}</span>}</div><div className="detail-copy">
           <p className="eyebrow">{categoryNames[selected.category]} · {meta(selected)}</p><h1>{selected.title}</h1><p className="detail-owner">Shared by {selected.owner_name}</p><p className="detail-description">{selected.description}</p>
           {selected.category !== "ITEM" && <p className="detail-time"><strong>When</strong><br />{dateText(selected.starts_at)} – {dateText(selected.ends_at)}</p>}
           <div className="detail-action"><span className={selected.available_count > 0 ? "availability" : "availability full"}>{selected.available_count > 0 ? `${selected.available_count} of ${selected.capacity} available` : "Currently full · waitlist open"}</span>
-            {session?.user.id === selected.owner_id ? <p>This is your listing.</p> : <button className="button" disabled={busy} onClick={() => action(selected.available_count > 0 ? `/listings/${selected.id}/reservations` : `/listings/${selected.id}/waitlist`, selected.available_count > 0 ? "Your hold is ready to confirm." : "You joined the waitlist.")} type="button">{busy ? "Working…" : !session ? "Sign in to continue" : selected.available_count > 0 ? "Reserve a place" : "Join the waitlist"}</button>}
+            {session?.user.id === selected.owner_id ? <><p>This is your listing.</p>{!selected.image_path && <form className="detail-image-form" onSubmit={addDetailImage}><label>Add an image<input accept="image/jpeg,image/png,image/webp" onChange={(event) => setDetailImageFile(event.target.files?.[0] ?? null)} type="file" /></label><button className="secondary-button" disabled={busy || !detailImageFile} type="submit">Upload image</button></form>}</> : <button className="button" disabled={busy} onClick={() => action(selected.available_count > 0 ? `/listings/${selected.id}/reservations` : `/listings/${selected.id}/waitlist`, selected.available_count > 0 ? "Your hold is ready to confirm." : "You joined the waitlist.")} type="button">{busy ? "Working…" : !session ? "Sign in to continue" : selected.available_count > 0 ? "Reserve a place" : "Join the waitlist"}</button>}
             <small>Availability can change while you browse.</small>
           </div>
         </div></div>}
@@ -208,6 +227,7 @@ export default function App() {
         <label>Title<input maxLength={120} onChange={(event) => setTitle(event.target.value)} required value={title} /></label><label>Description<textarea onChange={(event) => setDescription(event.target.value)} required rows={4} value={description} /></label>
         <div className="form-two"><label>Capacity<input min="1" onChange={(event) => setCapacity(event.target.value)} required type="number" value={capacity} /></label>{category === "ITEM" && <label>Offer type<select onChange={(event) => setMode(event.target.value as OfferMode)} value={mode}><option value="DONATE">Donate</option><option value="SHARE">Share</option><option value="SALE">Sell</option></select></label>}</div>
         {category === "ITEM" ? <label>Price in dollars <span className="optional">(optional, informational)</span><input min="0" onChange={(event) => setPrice(event.target.value)} placeholder="0.00" step="0.01" type="number" value={price} /></label> : <div className="form-two"><label>Starts<input onChange={(event) => setStartsAt(event.target.value)} required type="datetime-local" value={startsAt} /></label><label>Ends<input min={startsAt} onChange={(event) => setEndsAt(event.target.value)} required type="datetime-local" value={endsAt} /></label></div>}
+        <label>Image <span className="optional">(optional, JPEG/PNG/WebP up to 5 MB)</span><input accept="image/jpeg,image/png,image/webp" onChange={(event) => setImageFile(event.target.files?.[0] ?? null)} type="file" /></label>
         <button className="button" disabled={busy} type="submit">{busy ? "Posting…" : "Post listing"}</button>
       </form></section>}
 

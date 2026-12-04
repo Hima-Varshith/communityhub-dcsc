@@ -35,7 +35,8 @@ def test_database():
 
 
 @pytest.fixture(autouse=True)
-def clean_database(test_database):
+def clean_database(test_database, monkeypatch):
+    monkeypatch.setenv("CACHE_ENABLED", "0")
     with connect() as conn:
         conn.execute(
             "TRUNCATE notifications, outbox_events, waitlist_entries, reservations, listings, users RESTART IDENTITY CASCADE"
