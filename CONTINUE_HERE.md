@@ -17,9 +17,9 @@ If these files disagree, inspect the code and recent commits, then ask the team 
 
 ## Current verified state
 
-- Work on `feat/mvp-foundation`; `master` contains the original project documents. Check `git status` before editing. Phase 0 and Phase 1 are committed and pushed. The latest Phase 1 commit is `b9cf2c6`.
-- The local Docker Compose stack contains PostgreSQL, RabbitMQ, FastAPI, and a React placeholder. FastAPI supports demo login, three listing categories, one-unit pending holds, confirmation, cancellation, waitlist joining, and personal reservation/waitlist reads. PostgreSQL is authoritative for capacity. RabbitMQ is running but has **no application worker yet**.
-- Phase 1 verification: migration and seed completed; six example listings and three demo users were available; five PostgreSQL tests passed, including ten simultaneous requests for one unit and a confirmation/expiry race. See `docs/PHASE_RESULTS.md` for exact commands and versions. The frontend is still a placeholder.
+- Work on `feat/mvp-foundation`; `master` contains the original project documents. Check `git status` before editing. Phases 0, 1, and 2 are implemented and verified. Check the branch log and remote before assuming a phase is pushed.
+- The local Docker Compose stack contains PostgreSQL, RabbitMQ, FastAPI, scheduler, worker, and a React placeholder. FastAPI supports demo login, three listing categories, one-unit pending holds, confirmation, cancellation, waitlist joining, and personal reservation/waitlist/notification reads. PostgreSQL is authoritative for capacity. The scheduler expires holds, reconciles waiting users, and publishes outbox events. The worker promotes waitlisted users and persists notifications.
+- Phase 2 verification: migration completed; eight PostgreSQL/RabbitMQ tests passed, including ten simultaneous reservation attempts, background expiry, duplicate event delivery, notification persistence, and a three-attempt failed queue. API, scheduler, and worker were running in Compose. See `docs/PHASE_RESULTS.md` for exact commands and limits. The frontend is still a placeholder.
 - Local preview: `http://localhost:5173` (frontend), `http://localhost:8000/docs` (API), and `http://localhost:8000/health`. Copy `.env.example` to ignored `.env` and set local secrets before using the README's normal Compose commands.
 
 ## Agreed product and engineering choices
@@ -29,11 +29,11 @@ If these files disagree, inspect the code and recent commits, then ask the team 
 - Seeded demo users use hashed passwords and a 12-hour signed bearer token. Owners cannot reserve their own listings. No real payments are planned.
 - Test with real PostgreSQL and record measured results. Do not describe unverified cloud deployment, queue processing, or load capacity as complete.
 
-## Next checkpoint: Phase 2 (approval pending)
+## Next checkpoint: Phase 3 discussion
 
-Discuss and approve the Phase 2 design before editing application files. The intended result is periodic hold expiry without a user request, RabbitMQ-backed waitlist offers, persisted in-app notifications, and retry-safe processing. The plan proposes a small PostgreSQL outbox, one publisher/scheduler process, and one consumer process. See Phase 2 in `IMPLEMENTATION_PLAN.md` for acceptance criteria. Resolve the offer-expiry rule and retry settings during review.
+The Phase 2 rules are: expired offers are terminal and require rejoining at the tail; scheduler poll defaults to five seconds; worker retries up to three processing attempts, then routes the raw message to a durable failed queue. Outbox events are `WAITLIST_CHECK` and `NOTIFICATION_REQUESTED`.
 
-After approval, implement one narrow checkpoint at a time: migration and event contract; expiry/outbox publisher; consumer/promotion/notifications; then integration tests and a clean Compose run. Preserve the listing-row-first lock order and verify duplicate messages cannot allocate or notify twice. Keep Phase 3 UI work separate.
+Discuss Phase 3 UI scope before editing its files. Preserve the listing-row-first lock order and keep the UI work separate. The end-of-project documentation should reconcile these phase notes into the final technical record.
 
 ## Collaboration and update rules
 

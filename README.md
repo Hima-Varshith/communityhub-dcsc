@@ -1,6 +1,6 @@
 # CommunityHub
 
-CommunityHub is the DCSC project by Hima Varshith Reddy Paduru and Deepika Palakonda. The repository is under phased implementation. The FastAPI API now supports demo login, listings, capacity-safe pending reservations, confirmation, cancellation, and waitlist joining. The React frontend is still a placeholder. RabbitMQ processing, periodic expiration, and in-app notifications are planned for the next phase.
+CommunityHub is the DCSC project by Hima Varshith Reddy Paduru and Deepika Palakonda. The repository is under phased implementation. The FastAPI API supports demo login, listings, capacity-safe pending reservations, confirmation, cancellation, and waitlist joining. A scheduler expires holds and publishes transactional outbox events to RabbitMQ; a worker creates waitlist offers and persisted in-app notifications. The React frontend is still a placeholder.
 
 ## Local setup
 
@@ -15,17 +15,19 @@ docker compose exec api python -m app.seed
 docker compose ps
 ```
 
-Open `http://localhost:5173` for the frontend, `http://localhost:8000/docs` for interactive API documentation, and `http://localhost:8000/health` for the API health check. RabbitMQ Management is at `http://localhost:15672` using the credentials from `.env`. PostgreSQL and RabbitMQ data use named Docker volumes; PostgreSQL is only exposed inside the Compose network.
+Open `http://localhost:5173` for the frontend, `http://localhost:8000/docs` for interactive API documentation, and `http://localhost:8000/health` for the API health check. RabbitMQ Management is at `http://localhost:15672` using the credentials from `.env`. PostgreSQL and RabbitMQ data use named Docker volumes; PostgreSQL is only exposed inside the Compose network. `scheduler` and `worker` start with Compose. Run the migration before using reservation endpoints; the scheduler retries until the schema exists.
 
 The seed command can be rerun without duplicating its data. It creates six listings across items, services, and activities and three accounts: `alex@example.test`, `sam@example.test`, and `taylor@example.test`. Each uses the `DEMO_PASSWORD` value in `.env`. Use `POST /auth/login` to get a bearer token, then send it in the `Authorization` header for write and personal activity endpoints. The example `.env` values are for local development only.
 
-## Phase 1 checks
+## API and background checks
 
 ```powershell
-docker compose exec api pytest -q tests/test_reservations.py tests/test_concurrency.py
+docker compose exec api pytest -q
+docker compose ps
+docker compose logs --tail 30 worker scheduler
 ```
 
-The tests use a separate `communityhub_test` database in the same PostgreSQL container. They cover listing validation, login and ownership, reservation state changes, waitlist priority, ten simultaneous requests for one unit, and confirmation racing lazy expiry. The API is authoritative for capacity; listing availability is an advisory display value.
+The tests use a separate `communityhub_test` database and isolated RabbitMQ queues. They cover listing validation, login and ownership, reservation state changes, waitlist priority, ten simultaneous requests for one unit, confirmation racing expiry, background expiry, duplicate event delivery, notification persistence, and failed-message routing. The API is authoritative for capacity; listing availability is an advisory display value. `GET /me/notifications` returns the signed-in user's 100 newest notifications. An expired waitlist offer is terminal; the user may join the waitlist again at the tail. Set `EXPIRY_POLL_SECONDS` and `MAX_EVENT_ATTEMPTS` in `.env` to tune the scheduler and worker.
 
 To stop the stack without deleting its data:
 

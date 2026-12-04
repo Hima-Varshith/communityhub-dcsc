@@ -38,7 +38,7 @@ def test_database():
 def clean_database(test_database):
     with connect() as conn:
         conn.execute(
-            "TRUNCATE waitlist_entries, reservations, listings, users RESTART IDENTITY CASCADE"
+            "TRUNCATE notifications, outbox_events, waitlist_entries, reservations, listings, users RESTART IDENTITY CASCADE"
         )
 
 
