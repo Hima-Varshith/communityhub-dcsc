@@ -1,8 +1,213 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { ApiError, request, type Category, type Listing, type Notification, type OfferMode, type Reservation, type Session, type WaitlistEntry } from "./api";
+
+type Screen = "browse" | "detail" | "create" | "activity" | "login";
+type Filter = Category | "ALL";
+const filters: { value: Filter; label: string }[] = [
+  { value: "ALL", label: "All listings" }, { value: "ITEM", label: "Items" },
+  { value: "SERVICE", label: "Services" }, { value: "ACTIVITY", label: "Activities" },
+];
+const categoryNames: Record<Category, string> = { ITEM: "Item", SERVICE: "Service", ACTIVITY: "Activity" };
+
+function savedSession(): Session | null {
+  try {
+    const value = JSON.parse(sessionStorage.getItem("communityhub.session") || "null") as Session | null;
+    return value?.access_token && value.user?.id ? value : null;
+  } catch { return null; }
+}
+
+function dateText(value: string | null): string {
+  return value ? new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value)) : "";
+}
+
+function meta(listing: Listing): string {
+  if (listing.category !== "ITEM") return dateText(listing.starts_at);
+  const mode = listing.offer_mode ? listing.offer_mode.toLowerCase() : "item";
+  const price = listing.price_cents === null ? "" : ` · $${(listing.price_cents / 100).toFixed(2)}`;
+  return `${mode[0].toUpperCase()}${mode.slice(1)}${price}`;
+}
+
+function errorText(error: unknown): string {
+  return error instanceof ApiError ? error.message : "We could not reach the service. Please try again.";
+}
+
+function ListingCard({ listing, open }: { listing: Listing; open: () => void }) {
+  return <button className="listing-card" onClick={open} type="button">
+    <span className={`listing-art art-${listing.category.toLowerCase()}`} aria-hidden="true"><span>{listing.category[0]}</span></span>
+    <span className="listing-card-body">
+      <span className="eyebrow">{categoryNames[listing.category]} · {meta(listing)}</span>
+      <strong>{listing.title}</strong><span className="card-description">{listing.description}</span>
+      <span className="card-footer"><span>By {listing.owner_name}</span><span className={listing.available_count > 0 ? "availability" : "availability full"}>{listing.available_count > 0 ? `${listing.available_count} available` : "Waitlist open"}</span></span>
+    </span>
+  </button>;
+}
+
 export default function App() {
-  return (
-    <main className="mx-auto max-w-3xl p-8">
-      <h1 className="text-3xl font-semibold">CommunityHub</h1>
-      <p className="mt-4 text-slate-700">Project scaffold is ready.</p>
-    </main>
-  );
+  const [session, setSession] = useState<Session | null>(savedSession);
+  const [screen, setScreen] = useState<Screen>("browse");
+  const [filter, setFilter] = useState<Filter>("ALL");
+  const [listings, setListings] = useState<Listing[]>([]);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [selected, setSelected] = useState<Listing | null>(null);
+  const [reservations, setReservations] = useState<Reservation[]>([]);
+  const [waitlist, setWaitlist] = useState<WaitlistEntry[]>([]);
+  const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [category, setCategory] = useState<Category>("ITEM");
+  const [mode, setMode] = useState<OfferMode>("DONATE");
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [capacity, setCapacity] = useState("1");
+  const [price, setPrice] = useState("");
+  const [startsAt, setStartsAt] = useState("");
+  const [endsAt, setEndsAt] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      if (screen !== "browse" && screen !== "detail" && screen !== "activity") return;
+      setLoading(true);
+      try {
+        if (screen === "browse") {
+          const query = filter === "ALL" ? "" : `?category=${filter}`;
+          const result = await request<Listing[]>(`/listings${query}`);
+          if (active) setListings(result);
+        } else if (screen === "detail" && selectedId !== null) {
+          const result = await request<Listing>(`/listings/${selectedId}`);
+          if (active) setSelected(result);
+        } else if (screen === "activity" && session) {
+          const [held, queued, notes, all] = await Promise.all([
+            request<Reservation[]>("/me/reservations", session.access_token),
+            request<WaitlistEntry[]>("/me/waitlist", session.access_token),
+            request<Notification[]>("/me/notifications", session.access_token),
+            request<Listing[]>("/listings"),
+          ]);
+          if (active) { setReservations(held); setWaitlist(queued); setNotifications(notes); setListings(all); }
+        }
+      } catch (caught) {
+        if (active) {
+          if (caught instanceof ApiError && caught.status === 401 && session) {
+            sessionStorage.removeItem("communityhub.session"); setSession(null); setScreen("login");
+            setError("Your session ended. Please sign in again.");
+          } else setError(errorText(caught));
+        }
+      } finally { if (active) setLoading(false); }
+    }
+    void load();
+    return () => { active = false; };
+  }, [screen, filter, selectedId, session, refreshKey]);
+
+  function navigate(next: Screen) {
+    setError(null); setNotice(null);
+    setScreen((next === "create" || next === "activity") && !session ? "login" : next);
+  }
+  function openListing(id: number) { setSelectedId(id); setSelected(null); navigate("detail"); }
+  function logout() {
+    sessionStorage.removeItem("communityhub.session"); setSession(null);
+    setReservations([]); setWaitlist([]); setNotifications([]); navigate("browse");
+  }
+  function reportError(caught: unknown) {
+    if (caught instanceof ApiError && caught.status === 401 && session) {
+      sessionStorage.removeItem("communityhub.session");
+      setSession(null); setScreen("login");
+      setError("Your session ended. Please sign in again.");
+    } else setError(errorText(caught));
+  }
+  function listingName(id: number) { return listings.find((listing) => listing.id === id)?.title ?? `Listing #${id}`; }
+
+  async function login(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setError(null); setBusy(true);
+    try {
+      const result = await request<Session>("/auth/login", undefined, { method: "POST", body: { email: email.trim(), password } });
+      sessionStorage.setItem("communityhub.session", JSON.stringify(result));
+      setSession(result); setPassword(""); setScreen("browse"); setNotice(`Welcome, ${result.user.display_name}.`);
+    } catch (caught) { reportError(caught); } finally { setBusy(false); }
+  }
+
+  async function action(path: string, success: string) {
+    if (!session) return navigate("login");
+    setError(null); setBusy(true);
+    try {
+      await request(path, session.access_token, { method: "POST" });
+      setNotice(success); setScreen("activity"); setRefreshKey((value) => value + 1);
+    } catch (caught) { reportError(caught); } finally { setBusy(false); }
+  }
+
+  async function createListing(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); if (!session) return navigate("login");
+    setError(null); setBusy(true);
+    try {
+      const result = await request<Listing>("/listings", session.access_token, { method: "POST", body: {
+        category, title: title.trim(), description: description.trim(), capacity: Number(capacity),
+        offer_mode: category === "ITEM" ? mode : null,
+        price_cents: category === "ITEM" && price !== "" ? Math.round(Number(price) * 100) : null,
+        starts_at: category === "ITEM" ? null : new Date(startsAt).toISOString(),
+        ends_at: category === "ITEM" ? null : new Date(endsAt).toISOString(),
+      } });
+      setTitle(""); setDescription(""); setCapacity("1"); setPrice(""); setStartsAt(""); setEndsAt("");
+      setSelectedId(result.id); setSelected(result); setNotice("Your listing is live."); setScreen("detail");
+    } catch (caught) { reportError(caught); } finally { setBusy(false); }
+  }
+
+  return <div className="site-shell">
+    <header className="site-header"><div className="header-inner">
+      <button className="brand" onClick={() => navigate("browse")} type="button"><span className="brand-symbol">C<span>H</span></span><span>CommunityHub</span></button>
+      <nav className="main-nav" aria-label="Main navigation">
+        <button className={screen === "browse" || screen === "detail" ? "active" : ""} onClick={() => navigate("browse")} type="button">Explore</button>
+        <button className={screen === "create" ? "active" : ""} onClick={() => navigate("create")} type="button">Post a listing</button>
+        <button className={screen === "activity" ? "active" : ""} onClick={() => navigate("activity")} type="button">My activity</button>
+      </nav>
+      <div className="account-area">{session ? <><span className="account-name">Hi, {session.user.display_name}</span><button className="text-button" onClick={logout} type="button">Log out</button></> : <button className="button button-small" onClick={() => navigate("login")} type="button">Sign in</button>}</div>
+    </div></header>
+
+    <main className="page-container">
+      {error && <div className="message error" role="alert"><span>{error}</span><button onClick={() => setError(null)} type="button" aria-label="Dismiss error">×</button></div>}
+      {notice && <div className="message notice" role="status"><span>{notice}</span><button onClick={() => setNotice(null)} type="button" aria-label="Dismiss message">×</button></div>}
+
+      {screen === "browse" && <>
+        <section className="hero"><div><p className="hero-kicker">A place to share more</p><h1>Good things happen<br />close to home.</h1><p>Find useful items, lend a hand, and make room for more community moments.</p><button className="button hero-button" onClick={() => navigate("create")} type="button">Share something</button></div><div className="hero-graphic" aria-hidden="true"><span>give</span><span>help</span><span>gather</span></div></section>
+        <section className="content-section"><div className="section-heading"><div><p className="eyebrow">Around your community</p><h2>Explore listings</h2></div><span className="section-caption">Browse what neighbors are sharing</span></div>
+          <div className="filter-row" role="group" aria-label="Filter listings by category">{filters.map((option) => <button key={option.value} className={filter === option.value ? "filter active" : "filter"} onClick={() => setFilter(option.value)} type="button">{option.label}</button>)}</div>
+          {loading ? <p className="state-card">Loading listings…</p> : listings.length === 0 ? <p className="state-card">No listings in this category yet.</p> : <div className="listing-grid">{listings.map((listing) => <ListingCard key={listing.id} listing={listing} open={() => openListing(listing.id)} />)}</div>}
+        </section>
+      </>}
+
+      {screen === "detail" && <section className="content-section detail-section"><button className="back-link" onClick={() => navigate("browse")} type="button">← Back to listings</button>
+        {loading || !selected || selected.id !== selectedId ? <p className="state-card">Loading listing…</p> : <div className="detail-layout"><div className={`detail-art art-${selected.category.toLowerCase()}`} aria-hidden="true"><span>{selected.category[0]}</span></div><div className="detail-copy">
+          <p className="eyebrow">{categoryNames[selected.category]} · {meta(selected)}</p><h1>{selected.title}</h1><p className="detail-owner">Shared by {selected.owner_name}</p><p className="detail-description">{selected.description}</p>
+          {selected.category !== "ITEM" && <p className="detail-time"><strong>When</strong><br />{dateText(selected.starts_at)} – {dateText(selected.ends_at)}</p>}
+          <div className="detail-action"><span className={selected.available_count > 0 ? "availability" : "availability full"}>{selected.available_count > 0 ? `${selected.available_count} of ${selected.capacity} available` : "Currently full · waitlist open"}</span>
+            {session?.user.id === selected.owner_id ? <p>This is your listing.</p> : <button className="button" disabled={busy} onClick={() => action(selected.available_count > 0 ? `/listings/${selected.id}/reservations` : `/listings/${selected.id}/waitlist`, selected.available_count > 0 ? "Your hold is ready to confirm." : "You joined the waitlist.")} type="button">{busy ? "Working…" : !session ? "Sign in to continue" : selected.available_count > 0 ? "Reserve a place" : "Join the waitlist"}</button>}
+            <small>Availability can change while you browse.</small>
+          </div>
+        </div></div>}
+      </section>}
+
+      {screen === "login" && <section className="form-page"><div className="form-intro"><p className="eyebrow">Welcome back</p><h1>Sign in to join in.</h1><p>Browse freely, then sign in to reserve, join a waitlist, or post a listing.</p></div><form className="form-card" onSubmit={login}>
+        <label>Email<input autoComplete="username" onChange={(event) => setEmail(event.target.value)} required type="email" value={email} /></label><label>Password<input autoComplete="current-password" onChange={(event) => setPassword(event.target.value)} required type="password" value={password} /></label>
+        <button className="button" disabled={busy} type="submit">{busy ? "Signing in…" : "Sign in"}</button><p className="form-hint">Demo accounts: alex@example.test, sam@example.test, and taylor@example.test. Use the password set in your local environment.</p>
+      </form></section>}
+
+      {screen === "create" && session && <section className="form-page create-page"><div className="form-intro"><p className="eyebrow">Contribute something</p><h1>Post a listing.</h1><p>Share an item, offer a service time slot, or bring people together for an activity.</p></div><form className="form-card" onSubmit={createListing}>
+        <label>Category<select onChange={(event) => setCategory(event.target.value as Category)} value={category}><option value="ITEM">Item</option><option value="SERVICE">Service</option><option value="ACTIVITY">Activity</option></select></label>
+        <label>Title<input maxLength={120} onChange={(event) => setTitle(event.target.value)} required value={title} /></label><label>Description<textarea onChange={(event) => setDescription(event.target.value)} required rows={4} value={description} /></label>
+        <div className="form-two"><label>Capacity<input min="1" onChange={(event) => setCapacity(event.target.value)} required type="number" value={capacity} /></label>{category === "ITEM" && <label>Offer type<select onChange={(event) => setMode(event.target.value as OfferMode)} value={mode}><option value="DONATE">Donate</option><option value="SHARE">Share</option><option value="SALE">Sell</option></select></label>}</div>
+        {category === "ITEM" ? <label>Price in dollars <span className="optional">(optional, informational)</span><input min="0" onChange={(event) => setPrice(event.target.value)} placeholder="0.00" step="0.01" type="number" value={price} /></label> : <div className="form-two"><label>Starts<input onChange={(event) => setStartsAt(event.target.value)} required type="datetime-local" value={startsAt} /></label><label>Ends<input min={startsAt} onChange={(event) => setEndsAt(event.target.value)} required type="datetime-local" value={endsAt} /></label></div>}
+        <button className="button" disabled={busy} type="submit">{busy ? "Posting…" : "Post listing"}</button>
+      </form></section>}
+
+      {screen === "activity" && session && <section className="content-section activity-section"><div className="section-heading"><div><p className="eyebrow">Your place in the community</p><h1>My activity</h1></div><button className="secondary-button" onClick={() => setRefreshKey((value) => value + 1)} type="button">Refresh</button></div>
+        {loading ? <p className="state-card">Loading your activity…</p> : <div className="activity-grid"><div className="activity-main">
+          <section className="activity-panel"><h2>Reservations</h2>{reservations.length === 0 ? <p className="muted">No reservations yet.</p> : reservations.map((reservation) => <article className="activity-row" key={reservation.id}><div><button className="row-title" onClick={() => openListing(reservation.listing_id)} type="button">{listingName(reservation.listing_id)}</button><p>{reservation.status === "PENDING" ? `Hold expires ${dateText(reservation.expires_at)}` : `Created ${dateText(reservation.created_at)}`}</p></div><div className="row-actions"><span className={`status status-${reservation.status.toLowerCase()}`}>{reservation.status.toLowerCase()}</span>{reservation.status === "PENDING" && <button className="secondary-button" disabled={busy} onClick={() => action(`/reservations/${reservation.id}/confirm`, "Reservation confirmed.")} type="button">Confirm</button>}{(reservation.status === "PENDING" || reservation.status === "CONFIRMED") && <button className="text-button" disabled={busy} onClick={() => action(`/reservations/${reservation.id}/cancel`, "Reservation cancelled.")} type="button">Cancel</button>}</div></article>)}</section>
+          <section className="activity-panel"><h2>Waitlist</h2>{waitlist.length === 0 ? <p className="muted">You have not joined a waitlist.</p> : waitlist.map((entry) => <article className="activity-row" key={entry.id}><div><button className="row-title" onClick={() => openListing(entry.listing_id)} type="button">{listingName(entry.listing_id)}</button><p>{entry.status === "WAITING" ? `Position ${entry.position ?? "—"}` : entry.status === "OFFERED" ? "A hold is ready in Reservations above." : entry.status === "CANCELLED" ? "Offer ended. Join again to return to the queue." : "Reservation confirmed."}</p></div><span className={`status status-${entry.status.toLowerCase()}`}>{entry.status.toLowerCase()}</span></article>)}</section>
+        </div><section className="activity-panel notifications-panel"><h2>Notifications</h2>{notifications.length === 0 ? <p className="muted">No notifications yet.</p> : notifications.map((notification) => <article className="notification" key={notification.id}><span className="notification-dot" aria-hidden="true" /><div><strong>{listingName(notification.listing_id)}</strong><p>{notification.message}</p><small>{dateText(notification.created_at)}</small></div></article>)}</section></div>}
+      </section>}
+    </main><footer className="site-footer"><span>CommunityHub</span><span>Share what you can. Find what you need.</span></footer>
+  </div>;
 }

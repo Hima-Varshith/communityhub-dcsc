@@ -17,9 +17,9 @@ If these files disagree, inspect the code and recent commits, then ask the team 
 
 ## Current verified state
 
-- Work on `feat/mvp-foundation`; `master` contains the original project documents. Check `git status` before editing. Phases 0, 1, 2, and Phase 3A are implemented and verified locally. Check the branch log and remote before assuming a checkpoint is pushed.
+- Work on `feat/mvp-foundation`; `master` contains the original project documents. Check `git status` before editing. Phases 0, 1, 2, 3A, and 3B are implemented; Phase 3C is next. Check the branch log and remote before assuming a checkpoint is pushed.
 - The local Docker Compose stack contains PostgreSQL, RabbitMQ, FastAPI, scheduler, worker, and a React placeholder. FastAPI supports demo login, three listing categories, one-unit pending holds, confirmation, cancellation, waitlist joining, and personal reservation/waitlist/notification reads. PostgreSQL is authoritative for capacity. The scheduler expires holds, reconciles waiting users, and publishes outbox events. The worker promotes waitlisted users and persists notifications.
-- Phase 3A verification: Compose migration completed before API/worker/scheduler startup after a stop/start with persistent volumes; frontend `/api` proxy handled GET health and POST login; the backend suite passed eight tests. See `docs/PHASE_RESULTS.md` for commands and limits. The frontend is still a placeholder.
+- Phase 3B UI: login, browse/filter, listing detail, category-aware posting, and personal activity views are implemented. The TypeScript/Vite build passes. Browser interaction verification and automatic activity refresh are Phase 3C. See `docs/PHASE_RESULTS.md` for commands and limits.
 - Local preview: `http://localhost:5173` (frontend and `/api/docs`), and `http://localhost:8000/health` (direct API). Copy `.env.example` to ignored `.env` and set local secrets before using the README's normal Compose commands.
 
 ## Agreed product and engineering choices
@@ -29,11 +29,11 @@ If these files disagree, inspect the code and recent commits, then ask the team 
 - Seeded demo users use hashed passwords and a 12-hour signed bearer token. Owners cannot reserve their own listings. No real payments are planned.
 - Test with real PostgreSQL and record measured results. Do not describe unverified cloud deployment, queue processing, or load capacity as complete.
 
-## Next checkpoint: Phase 3B UI
+## Next checkpoint: Phase 3C verification and live state
 
 The Phase 2 rules are: expired offers are terminal and require rejoining at the tail; scheduler poll defaults to five seconds; worker retries up to three processing attempts, then routes the raw message to a durable failed queue. Outbox events are `WAITLIST_CHECK` and `NOTIFICATION_REQUESTED`.
 
-Implement the agreed UI views: login, browse and category filter, listing detail with reserve/waitlist actions, create listing, and my activity with reservation/waitlist/notification status. Use `/api` for browser requests and show server-side conflict messages. Ask for explicit approval before file changes and commits. The end-of-project documentation should reconcile these phase notes into the final technical record.
+Add activity refresh while its view is open, verify FIFO and expired-offer rejoining with focused PostgreSQL/RabbitMQ tests, and exercise a two-account end-to-end flow through the frontend route. Record what was actually verified. The end-of-project documentation should reconcile these phase notes into the final technical record.
 
 ## Collaboration and update rules
 

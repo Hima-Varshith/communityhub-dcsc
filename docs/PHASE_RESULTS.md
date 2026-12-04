@@ -29,3 +29,9 @@ Short checkpoint record. Update each phase with verified commands, versions, and
 - **Built:** one-shot Compose `migrate` service that must finish successfully before API, scheduler, and worker start; Vite `/api` proxy to FastAPI, with the prefix removed upstream. No package versions changed.
 - **Passed:** `docker compose --env-file .env.example config --quiet`; `npm.cmd run build`; `docker compose --env-file .env.example up --build -d`; then `docker compose --env-file .env.example down` and `docker compose --env-file .env.example up -d` with existing volumes preserved. `docker compose --env-file .env.example ps -a` showed `migrate` exited 0, API healthy, and frontend/scheduler/worker running. Frontend-origin `GET /api/health` and `POST /api/auth/login` succeeded. `docker compose --env-file .env.example exec -T api pytest -q` passed 8 tests.
 - **Limits:** this verifies startup ordering with an existing database and volumes, not a fresh empty database. Vite currently serves the frontend in development mode; production static serving belongs to the deployment checkpoint. The UI is still a placeholder. Starlette emits the same dependency deprecation warning.
+
+## Phase 3B — local UI views (build verified)
+
+- **Built:** React login/logout with session storage; category-filtered browse and detail views; item/service/activity listing form; reservation, waitlist, and notification activity view; shared `/api` client and server error display. No new packages.
+- **Passed:** `npm.cmd run build` (TypeScript and Vite production build).
+- **Limits:** browser interaction and responsive visual checks are pending Phase 3C. Activity refresh is manual at this checkpoint; server-side reservation correctness remains authoritative.

@@ -1,6 +1,6 @@
 # CommunityHub
 
-CommunityHub is the DCSC project by Hima Varshith Reddy Paduru and Deepika Palakonda. The repository is under phased implementation. The FastAPI API supports demo login, listings, capacity-safe pending reservations, confirmation, cancellation, and waitlist joining. A scheduler expires holds and publishes transactional outbox events to RabbitMQ; a worker creates waitlist offers and persisted in-app notifications. The React frontend is still a placeholder.
+CommunityHub is the DCSC project by Hima Varshith Reddy Paduru and Deepika Palakonda. The repository is under phased implementation. The FastAPI API supports demo login, listings, capacity-safe pending reservations, confirmation, cancellation, and waitlist joining. A scheduler expires holds and publishes transactional outbox events to RabbitMQ; a worker creates waitlist offers and persisted in-app notifications. The React frontend provides browse, listing details, posting, and personal activity views.
 
 ## Local setup
 
@@ -16,7 +16,7 @@ docker compose ps
 
 Open `http://localhost:5173` for the frontend. Its `/api` path forwards to FastAPI, so `http://localhost:5173/api/docs` and `http://localhost:5173/api/health` use the same browser origin. The API also remains available directly at `http://localhost:8000`. RabbitMQ Management is at `http://localhost:15672` using the credentials from `.env`. PostgreSQL and RabbitMQ data use named Docker volumes; PostgreSQL is only exposed inside the Compose network. Compose runs the one-shot `migrate` service before API, scheduler, and worker startup. It is safe to rerun; demo seeding remains an explicit command.
 
-The seed command can be rerun without duplicating its data. It creates six listings across items, services, and activities and three accounts: `alex@example.test`, `sam@example.test`, and `taylor@example.test`. Each uses the `DEMO_PASSWORD` value in `.env`. Use `POST /auth/login` to get a bearer token, then send it in the `Authorization` header for write and personal activity endpoints. The example `.env` values are for local development only.
+The seed command can be rerun without duplicating its data. It creates six listings across items, services, and activities and three accounts: `alex@example.test`, `sam@example.test`, and `taylor@example.test`. Each uses the `DEMO_PASSWORD` value in `.env`. Sign in through the frontend, or use `POST /auth/login` to get a bearer token for direct API calls. The frontend keeps the token in browser session storage and clears it on logout. The example `.env` values are for local development only.
 
 ## API and background checks
 
