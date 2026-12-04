@@ -24,7 +24,7 @@ gcloud.cmd compute ssh communityhub-demo --project=dcsc-fall26-ucb --zone=us-cen
 On the VM, follow the [official Ubuntu Docker Engine installation](https://docs.docker.com/engine/install/ubuntu/) using Docker's apt repository, including the Compose plugin. Verify `sudo docker version` and `sudo docker compose version`. Then clone the pushed implementation branch:
 
 ```bash
-git clone --branch feat/mvp-foundation https://github.com/Hima-Varshith/communityhub-dcsc.git
+git clone --branch feat/phase-4-deployment https://github.com/Hima-Varshith/communityhub-dcsc.git
 cd communityhub-dcsc
 cp .env.example .env
 chmod 600 .env
