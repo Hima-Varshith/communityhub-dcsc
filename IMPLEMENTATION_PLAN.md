@@ -1,6 +1,6 @@
 # CommunityHub implementation plan
 
-**Status:** Documentation is committed on `master`; `feat/mvp-foundation` is the implementation branch. No application implementation or deployment has started. This roadmap is based on `PROJECT_CONTEXT_FOR_CODEX.md`, the six-page `docs/DCSC_Project_Proposal_Fall26.pdf`, and an inspection of the repository. Phases are ordered by dependency and acceptance criteria for a two-person team. Discuss each checkpoint before implementation; request explicit approval before file changes and before commits.
+**Status:** Documentation is committed on `master`; `feat/mvp-foundation` is the implementation branch. Phase 0 is complete and the Phase 1 API is locally verified; later phases remain planned. This roadmap is based on `PROJECT_CONTEXT_FOR_CODEX.md`, the six-page `docs/DCSC_Project_Proposal_Fall26.pdf`, and an inspection of the repository. Phases are ordered by dependency and acceptance criteria for a two-person team. Discuss each checkpoint before implementation; request explicit approval before file changes and before commits.
 
 ## Finish line and scope
 
@@ -99,7 +99,7 @@ At each checkpoint, review the proposed files and behavior before editing; then 
 ## Decisions and assumptions for review
 
 1. **Reservation edge rules:** one unit per reservation, one service slot per listing, and no owner self-reservation are agreed starting choices. Confirm whether an expired waitlist offer requires rejoining at the tail (proposed: yes).
-2. **Identity details:** seeded accounts with signed login are agreed. The checkpoint 0 contract proposes email/password, a 12-hour token, and browser-only logout; confirm these before Phase 1. Client-supplied user IDs alone would not protect ownership in normal demo flows.
+2. **Identity details:** seeded accounts with hashed passwords, email/password login, a 12-hour signed token, and browser-only logout are the agreed MVP design. Client-supplied user IDs alone would not protect ownership in normal demo flows.
 3. **Hold and retry policy:** use a configurable 10-minute default hold. Set expiry polling interval, maximum message retries, and a visible failed-message handling path; use short hold overrides only in tests.
 4. **GCP readiness:** project, budget/quota, VM access, domain/TLS approach, and GCS bucket/credential method are unknown. The proposal's 2–3 VMs are conditional, so one VM is the proposed initial topology.
 5. **Database/queue consistency:** the small outbox is proposed for crash recovery. If the team chooses post-commit publishing to simplify the MVP, accept and document the weaker notification guarantee as specified in the fallback.
