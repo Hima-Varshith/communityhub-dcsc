@@ -2,6 +2,7 @@ from app import images
 
 
 def test_optional_image_upload_authorization_and_read(client, user, item_listing, monkeypatch):
+    monkeypatch.delenv("GCS_BUCKET", raising=False)
     listing, _, owner_headers = item_listing
     listing_id = listing["id"]
     assert listing["image_path"] is None
