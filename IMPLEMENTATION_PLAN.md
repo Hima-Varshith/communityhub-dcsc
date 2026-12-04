@@ -1,6 +1,6 @@
 # CommunityHub implementation plan
 
-**Status:** Phases 0–3 are locally verified and merged into `master` through PR #1. Phase 4 preparation is on `feat/phase-4-deployment`; the GCE deployment and Phase 5 integrations remain unverified. This roadmap is based on `PROJECT_CONTEXT_FOR_CODEX.md`, the six-page `docs/DCSC_Project_Proposal_Fall26.pdf`, and an inspection of the repository. Phases are ordered by dependency and acceptance criteria for a two-person team. Discuss each checkpoint before implementation; request explicit approval before file changes and before commits.
+**Status:** Phases 0–3 are locally verified and merged into `master` through PR #1. Phase 4 deployment was verified on GCE on `feat/phase-4-deployment`; the VM is stopped. Phase 5 integrations remain unverified. This roadmap is based on `PROJECT_CONTEXT_FOR_CODEX.md`, the six-page `docs/DCSC_Project_Proposal_Fall26.pdf`, and an inspection of the repository. Phases are ordered by dependency and acceptance criteria for a two-person team. Discuss each checkpoint before implementation; request explicit approval before file changes and before commits.
 
 ## Finish line and scope
 
@@ -101,7 +101,7 @@ At each checkpoint, review the proposed files and behavior before editing; then 
 1. **Reservation edge rules:** one unit per reservation, one service slot per listing, and no owner self-reservation are agreed choices. An expired waitlist offer requires rejoining at the tail.
 2. **Identity details:** seeded accounts with hashed passwords, email/password login, a 12-hour signed token, and browser-only logout are the agreed MVP design. Client-supplied user IDs alone would not protect ownership in normal demo flows.
 3. **Hold and retry policy:** use a configurable 10-minute default hold, five-second expiry poll, and three worker processing attempts followed by a durable failed queue. Use short hold overrides only in tests.
-4. **GCP readiness:** `dcsc-fall26-ucb` and billing linkage, Compute API, available e2-small quota, and the absence of existing VMs were verified read-only. The user reported $48.75 promotional credit expiring August 2027. One small VM and SSH-tunneled access are the agreed initial topology; VM provisioning and end-to-end deployment are still unverified. GCS bucket/credential method remains a Phase 5 decision.
+4. **GCP readiness:** `dcsc-fall26-ucb` hosted the verified one-VM deployment on `communityhub-demo` in `us-central1-a`. SSH-tunneled access, the core API/worker flow, restart persistence, backup export, and ten integration tests passed; the VM is stopped. The user reported $48.75 promotional credit expiring August 2027, but the balance was not independently verified. GCS bucket/credential method remains a Phase 5 decision.
 5. **Database/queue consistency:** Phase 2 uses a small transactional outbox. Retain the documented weaker delivery fallback only if later constraints force a deliberate scope reduction.
 6. **Images and cache:** the proposal includes GCS and Redis, while the context prioritizes them after the core. Confirm whether either is mandatory for grading beyond the four-category minimum; until then, treat them as committed stretch integrations, not optional product features.
 

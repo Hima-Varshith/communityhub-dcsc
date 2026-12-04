@@ -21,15 +21,26 @@ gcloud.cmd compute instances create communityhub-demo --project=dcsc-fall26-ucb 
 gcloud.cmd compute ssh communityhub-demo --project=dcsc-fall26-ucb --zone=us-central1-a
 ```
 
-On the VM, follow the [official Ubuntu Docker Engine installation](https://docs.docker.com/engine/install/ubuntu/) using Docker's apt repository, including the Compose plugin. Verify `sudo docker version` and `sudo docker compose version`. Then clone the pushed implementation branch:
+On the VM, follow the [official Ubuntu Docker Engine installation](https://docs.docker.com/engine/install/ubuntu/) using Docker's apt repository, including the Compose plugin. Verify `sudo docker version` and `sudo docker compose version`. This repository is private, so transfer an archive of the reviewed branch from the workstation. Run in PowerShell from the repository root:
+
+```powershell
+git fetch origin feat/phase-4-deployment
+git archive --format=tar.gz --output=phase4-source.tar.gz origin/feat/phase-4-deployment
+gcloud.cmd compute scp phase4-source.tar.gz communityhub-demo:/tmp/phase4-source.tar.gz --project=dcsc-fall26-ucb --zone=us-central1-a
+```
+
+On the VM:
 
 ```bash
-git clone --branch feat/phase-4-deployment https://github.com/Hima-Varshith/communityhub-dcsc.git
+mkdir -p communityhub-dcsc
+tar -xzf /tmp/phase4-source.tar.gz -C communityhub-dcsc
 cd communityhub-dcsc
 cp .env.example .env
 chmod 600 .env
 nano .env
 ```
+
+Use an archive made from the pushed commit you intend to test. Keep `phase4-source.tar.gz` out of Git and remove the local transfer file after deployment.
 
 Replace `POSTGRES_PASSWORD`, `RABBITMQ_PASSWORD`, `APP_SECRET`, and `DEMO_PASSWORD` with distinct, strong values. Use long random hexadecimal strings for the database, queue, and app secrets: those values are also embedded in connection URLs, so punctuation such as `@`, `/`, `:`, and `$` can break parsing or Compose interpolation. Keep `.env` off Git and use only demo accounts/data. Run:
 
@@ -57,10 +68,10 @@ If local port 5173 is already used by the workstation's Compose stack, stop that
 
 ## Backup and shutdown
 
-Before any VM deletion or risky upgrade, create a PostgreSQL dump on the VM and copy it off the VM:
+Before any VM deletion or risky upgrade, create a PostgreSQL dump on the VM and copy it off the VM. Store it under the VM user's home directory because `/tmp` may be cleared when the VM stops:
 
 ```bash
-sudo docker compose --env-file .env -f compose.yaml -f compose.cloud.yaml exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > communityhub-backup.sql
+sudo docker compose --env-file .env -f compose.yaml -f compose.cloud.yaml exec -T postgres pg_dump -U communityhub communityhub > ~/communityhub-backup.sql
 ```
 
 Keep that file private. The boot disk persists across normal VM stops/restarts, but deleting the VM with its boot disk can erase the data. To stop compute charges when idle, run `gcloud.cmd compute instances stop communityhub-demo --project=dcsc-fall26-ucb --zone=us-central1-a` from PowerShell. The ephemeral external IP may change on restart; reconnect through `gcloud.cmd compute ssh` rather than storing the IP.
@@ -68,5 +79,6 @@ Keep that file private. The boot disk persists across normal VM stops/restarts, 
 Copy the backup off the VM from PowerShell before deleting it:
 
 ```powershell
-gcloud.cmd compute scp communityhub-demo:communityhub-dcsc/communityhub-backup.sql . --project=dcsc-fall26-ucb --zone=us-central1-a
+New-Item -ItemType Directory -Force backups | Out-Null
+gcloud.cmd compute scp communityhub-demo:communityhub-backup.sql backups/communityhub-backup.sql --project=dcsc-fall26-ucb --zone=us-central1-a
 ```

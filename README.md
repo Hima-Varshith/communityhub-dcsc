@@ -36,4 +36,4 @@ To stop the stack without deleting its data:
 docker compose down
 ```
 
-The planned data rules and later verification steps are in `IMPLEMENTATION_PLAN.md`. The one-VM deployment procedure is in `deploy/README.md`. Verified checkpoint results are recorded in `docs/PHASE_RESULTS.md`.
+The planned data rules and later verification steps are in `IMPLEMENTATION_PLAN.md`. The verified one-VM deployment and restart procedure is in `deploy/README.md`; the demo VM is stopped between test sessions. Verified checkpoint results are recorded in `docs/PHASE_RESULTS.md`.
