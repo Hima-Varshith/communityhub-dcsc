@@ -1,6 +1,6 @@
 # Minimal GCE deployment
 
-Phase 4 uses one Ubuntu 24.04 Compute Engine VM running the repository's Docker Compose stack. The browser reaches the VM through an SSH tunnel at `http://localhost:5173`; there is no public web endpoint or domain. PostgreSQL and RabbitMQ use named Docker volumes on the VM's boot disk. This is a course demo setup, not a highly available service.
+CommunityHub uses one Ubuntu 24.04 Compute Engine VM running the repository's Docker Compose stack. The browser reaches the VM through an SSH tunnel at `http://localhost:5173`; there is no public web endpoint or domain. PostgreSQL and RabbitMQ use named Docker volumes on the VM's boot disk. Redis is an ephemeral listing cache. This is a course demo setup, not a highly available service.
 
 ## Proposed resources and cost control
 
@@ -24,25 +24,30 @@ gcloud.cmd compute ssh communityhub-demo --project=dcsc-fall26-ucb --zone=us-cen
 On the VM, follow the [official Ubuntu Docker Engine installation](https://docs.docker.com/engine/install/ubuntu/) using Docker's apt repository, including the Compose plugin. Verify `sudo docker version` and `sudo docker compose version`. This repository is private, so transfer an archive of the reviewed branch from the workstation. Run in PowerShell from the repository root:
 
 ```powershell
-git fetch origin feat/phase-4-deployment
-git archive --format=tar.gz --output=phase4-source.tar.gz origin/feat/phase-4-deployment
-gcloud.cmd compute scp phase4-source.tar.gz communityhub-demo:/tmp/phase4-source.tar.gz --project=dcsc-fall26-ucb --zone=us-central1-a
+$branch = "feat/phase-5-integrations"
+git fetch origin $branch
+git archive --format=tar.gz --output=phase5-source.tar.gz "origin/$branch"
+gcloud.cmd compute scp phase5-source.tar.gz communityhub-demo:/tmp/phase5-source.tar.gz --project=dcsc-fall26-ucb --zone=us-central1-a
 ```
 
 On the VM:
 
 ```bash
 mkdir -p communityhub-dcsc
-tar -xzf /tmp/phase4-source.tar.gz -C communityhub-dcsc
+tar -xzf /tmp/phase5-source.tar.gz -C communityhub-dcsc
 cd communityhub-dcsc
-cp .env.example .env
+test -f .env || cp .env.example .env
 chmod 600 .env
 nano .env
 ```
 
-Use an archive made from the pushed commit you intend to test. Keep `phase4-source.tar.gz` out of Git and remove the local transfer file after deployment.
+Use an archive made from the pushed commit you intend to test. Keep `phase5-source.tar.gz` out of Git and remove the local transfer file after deployment. Preserve the existing `.env` when updating a VM.
 
-Replace `POSTGRES_PASSWORD`, `RABBITMQ_PASSWORD`, `APP_SECRET`, and `DEMO_PASSWORD` with distinct, strong values. Use long random hexadecimal strings for the database, queue, and app secrets: those values are also embedded in connection URLs, so punctuation such as `@`, `/`, `:`, and `$` can break parsing or Compose interpolation. Keep `.env` off Git and use only demo accounts/data. Run:
+Replace `POSTGRES_PASSWORD`, `RABBITMQ_PASSWORD`, `APP_SECRET`, and `DEMO_PASSWORD` with distinct, strong values. Use long random hexadecimal strings for the database, queue, and app secrets: those values are also embedded in connection URLs, so punctuation such as `@`, `/`, `:`, and `$` can break parsing or Compose interpolation. Keep `.env` off Git and use only demo accounts/data.
+
+For optional listing images, set `GCS_BUCKET=dcsc-fall26-ucb-communityhub-images`. This existing bucket is private in `us-central1`; the VM uses `communityhub-images@dcsc-fall26-ucb.iam.gserviceaccount.com` with bucket-level `roles/storage.objectUser` and a `cloud-platform` OAuth scope. No service-account key file is needed. Leave `GCS_BUCKET` blank when running locally without GCS; listing creation still works. Redis caches listing metadata for 30 seconds by default, while every availability read and reservation decision uses PostgreSQL.
+
+Run:
 
 ```bash
 sudo docker compose --env-file .env -f compose.yaml -f compose.cloud.yaml config --quiet
@@ -62,7 +67,7 @@ In a separate PowerShell terminal on the workstation, start the tunnel and leave
 gcloud.cmd compute ssh communityhub-demo --project=dcsc-fall26-ucb --zone=us-central1-a -- -N -L 5173:127.0.0.1:5173
 ```
 
-Open `http://localhost:5173` and `http://localhost:5173/api/docs`. Sign in as the seeded accounts and complete the listing → hold → waitlist → cancellation → offer → confirmation flow. Check the worker/scheduler logs on the VM. Restart the stack with `sudo docker compose --env-file .env -f compose.yaml -f compose.cloud.yaml restart`, then verify the same listing and reservation state remains. This validates the database and queue path on GCE, rather than only the page.
+Open `http://localhost:5173` and `http://localhost:5173/api/docs`. Sign in as the seeded accounts and complete the listing → hold → waitlist → cancellation → offer → confirmation flow. Check the worker/scheduler logs on the VM. For an ordered restart, run `sudo docker compose --env-file .env -f compose.yaml -f compose.cloud.yaml down` and then `sudo docker compose --env-file .env -f compose.yaml -f compose.cloud.yaml up -d --wait`; named database and queue volumes remain. Verify the same listing and reservation state remains. Avoid `docker compose restart` for the whole stack: it can restart the one-shot migration before PostgreSQL is ready. The owner can add one optional JPEG, PNG, or WebP image (up to 5 MB) to a listing; the browser reads it through the API, so the bucket stays private.
 
 If local port 5173 is already used by the workstation's Compose stack, stop that frontend or use another local port in the left side of `-L`, such as `-L 5174:127.0.0.1:5173`, then open `http://localhost:5174`.
 
