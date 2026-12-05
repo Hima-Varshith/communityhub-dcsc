@@ -41,4 +41,3 @@ docker compose ps -a
 - [Implementation plan](IMPLEMENTATION_PLAN.md): architecture, rules, and acceptance criteria.
 - [Phase results](docs/PHASE_RESULTS.md): verified test results and limits.
 - [Image credits](docs/IMAGE_CREDITS.md): sources for the illustrative browse-page photos.
-- [Continue here](CONTINUE_HERE.md): current handoff and next checkpoint.
