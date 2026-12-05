@@ -2,7 +2,7 @@
 
 CommunityHub uses one Ubuntu 24.04 Compute Engine VM running the repository's Docker Compose stack. The browser reaches the VM through an SSH tunnel at `http://localhost:5173`; there is no public web endpoint or domain. PostgreSQL and RabbitMQ use named Docker volumes on the VM's boot disk. Redis is an ephemeral listing cache. This is a course demo setup, not a highly available service.
 
-## Proposed resources and cost control
+## Resources and cost control
 
 - GCP project: `dcsc-fall26-ucb`; zone: `us-central1-a`.
 - One `e2-small` VM, 20 GB `pd-standard` boot disk, Ubuntu 24.04 LTS. Start with this size and check memory during the first build. Increase VM size only if the build or runtime cannot fit.
@@ -12,7 +12,7 @@ CommunityHub uses one Ubuntu 24.04 Compute Engine VM running the repository's Do
 
 At published US central rates, an always-running month is roughly $16–17 for the VM, in-use external IPv4 address, and 20 GB standard disk, before egress, taxes, and any discounts. The actual bill and promotional-credit eligibility can differ. See [Compute Engine](https://cloud.google.com/products/compute/pricing/general-purpose), [external IPv4](https://cloud.google.com/vpc/pricing), and [disk](https://cloud.google.com/products/block-storage) pricing.
 
-## Provision after approval
+## Provision or resume
 
 Run these from PowerShell on the authenticated workstation. `gcloud.cmd` avoids PowerShell's script-execution restriction on this machine. Creating the VM starts billing, so obtain explicit approval before running it.
 
@@ -24,7 +24,7 @@ gcloud.cmd compute ssh communityhub-demo --project=dcsc-fall26-ucb --zone=us-cen
 On the VM, follow the [official Ubuntu Docker Engine installation](https://docs.docker.com/engine/install/ubuntu/) using Docker's apt repository, including the Compose plugin. Verify `sudo docker version` and `sudo docker compose version`. This repository is private, so transfer an archive of the reviewed branch from the workstation. Run in PowerShell from the repository root:
 
 ```powershell
-$branch = "feat/phase-5-integrations"
+$branch = "master"
 git fetch origin $branch
 git archive --format=tar.gz --output=phase5-source.tar.gz "origin/$branch"
 gcloud.cmd compute scp phase5-source.tar.gz communityhub-demo:/tmp/phase5-source.tar.gz --project=dcsc-fall26-ucb --zone=us-central1-a
@@ -52,12 +52,11 @@ Run:
 ```bash
 sudo docker compose --env-file .env -f compose.yaml -f compose.cloud.yaml config --quiet
 sudo docker compose --env-file .env -f compose.yaml -f compose.cloud.yaml up --build -d
-sudo docker compose --env-file .env -f compose.yaml -f compose.cloud.yaml exec api python -m app.seed
 sudo docker compose --env-file .env -f compose.yaml -f compose.cloud.yaml ps -a
 curl -fsS http://127.0.0.1:5173/api/health
 ```
 
-The one-shot migration should have exited with code 0. API should be healthy; frontend, worker, and scheduler should be running. Check `sudo docker compose --env-file .env -f compose.yaml -f compose.cloud.yaml logs --tail 50 api worker scheduler` if a service fails.
+The one-shot migration should have exited with code 0. API should be healthy; frontend, worker, and scheduler should be running. Check `sudo docker compose --env-file .env -f compose.yaml -f compose.cloud.yaml logs --tail 50 api worker scheduler` if a service fails. For a private course demo only, run `sudo docker compose --env-file .env -f compose.yaml -f compose.cloud.yaml exec api python -m app.seed`; do not seed a public or real-user deployment.
 
 ## Access and verification
 
@@ -67,7 +66,7 @@ In a separate PowerShell terminal on the workstation, start the tunnel and leave
 gcloud.cmd compute ssh communityhub-demo --project=dcsc-fall26-ucb --zone=us-central1-a -- -N -L 5173:127.0.0.1:5173
 ```
 
-Open `http://localhost:5173` and `http://localhost:5173/api/docs`. Sign in as the seeded accounts and complete the listing → hold → waitlist → cancellation → offer → confirmation flow. Check the worker/scheduler logs on the VM. For an ordered restart, run `sudo docker compose --env-file .env -f compose.yaml -f compose.cloud.yaml down` and then `sudo docker compose --env-file .env -f compose.yaml -f compose.cloud.yaml up -d --wait`; named database and queue volumes remain. Verify the same listing and reservation state remains. Avoid `docker compose restart` for the whole stack: it can restart the one-shot migration before PostgreSQL is ready. The owner can add one optional JPEG, PNG, or WebP image (up to 5 MB) to a listing; the browser reads it through the API, so the bucket stays private.
+Open `http://localhost:5173` and `http://localhost:5173/api/docs`. For a private seeded demo, sign in as the demo accounts and complete the listing → hold → waitlist → cancellation → offer → confirmation flow. Check the worker/scheduler logs on the VM. For an ordered restart, run `sudo docker compose --env-file .env -f compose.yaml -f compose.cloud.yaml down` and then `sudo docker compose --env-file .env -f compose.yaml -f compose.cloud.yaml up -d --wait`; named database and queue volumes remain. Verify the same listing and reservation state remains. Avoid `docker compose restart` for the whole stack: it can restart the one-shot migration before PostgreSQL is ready. The owner can add one optional JPEG, PNG, or WebP image (up to 5 MB) to a listing; the browser reads it through the API, so the bucket stays private.
 
 If local port 5173 is already used by the workstation's Compose stack, stop that frontend or use another local port in the left side of `-L`, such as `-L 5174:127.0.0.1:5173`, then open `http://localhost:5174`.
 
