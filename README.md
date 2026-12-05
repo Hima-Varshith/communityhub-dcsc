@@ -8,7 +8,7 @@ A community marketplace for items, services, and activities, built by Hima Varsh
 - Reserve one unit, confirm or cancel a pending hold, and join a waitlist when a listing is full.
 - Receive waitlist offers and in-app notifications through the scheduler and RabbitMQ worker.
 - Browse listing metadata through Redis; PostgreSQL supplies current availability and decides reservations.
-- Use the React interface for browsing, posting, listing details, and personal activity.
+- Use the React interface for browsing, posting, listing details, and personal activity with a current/history switch.
 
 ## Run locally
 

@@ -10,7 +10,8 @@
 ## Final UI branch
 
 - Work on `feat/final-feature-additions`, based on merged Phase 4 and Phase 5 `master`.
-- The first UI batch adds server-backed browse search/sorting/paging, listing titles in personal activity API responses, clearer hold/offer actions, photo preview/retry, and three credited illustrative hero photos. Fourteen integration tests and the frontend build passed locally; the local UI and image routes returned HTTP 200. Review the diff before pushing.
+- The first UI batch is local commit `41c4a5f`: server-backed browse search/sorting/paging, listing titles in personal activity API responses, clearer hold/offer actions, photo preview/retry, and three credited illustrative hero photos. Fourteen integration tests and the frontend build passed locally; the local UI and image routes returned HTTP 200.
+- Second UI review: the layout is sound, but action colors were too similar, search lacked a clear control, and old activity could obscure active holds. The second batch adds an accent for posting, a distinct confirmation color, a cancel treatment, keyboard focus styles, search clearing, a current/history switch, and narrow-screen layout fixes. The frontend build and local route checks passed. The local database was backed up to ignored `backups/communityhub-local-before-demo-reset.sql`, reset, and reseeded with six baseline listings; the load-test clutter is gone locally. Review both UI commits before pushing.
 - Current listing photos are owner uploads; the hero photos are illustrations, not listing photos. The app still uses demo login; real sign-up and a clean database are needed before any public or real-user launch. Keep demo accounts and load-test listings out of that deployment.
 - Preserve the reservation and waitlist rules. PostgreSQL remains authoritative for capacity; Redis is only a metadata cache.
 - Before VM deletion, refresh the private off-VM PostgreSQL backup. The GCS bucket contains a live demo image.
