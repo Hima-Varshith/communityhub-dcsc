@@ -1,43 +1,38 @@
 # CommunityHub
 
-A community marketplace for items, services, and activities, built by Hima Varshith Reddy Paduru and Deepika Palakonda for DCSC.
+## Project overview
 
-## What works
+- **Purpose:** A community marketplace for sharing or selling items, offering services, and organizing activities.
+- **Team:** Hima Varshith Reddy Paduru and Deepika Palakonda; developed for DCSC.
+- **Scope:** A private course demo with seeded accounts and examples. Public registration and production hosting are outside the current scope.
 
-- Browse listings with category filters, search, sorting, and paging; owners can post with an optional area and one JPEG, PNG, or WebP photo (up to 5 MB).
-- Reserve one unit, confirm or cancel a pending hold, and join a waitlist when a listing is full.
-- Receive waitlist offers and in-app notifications through the scheduler and RabbitMQ worker.
-- Browse listing metadata through Redis; PostgreSQL supplies current availability and decides reservations.
-- Use listing details to see the poster, area, asking price or time, confirmed bookings, temporary holds, and the next reservation step. My activity shows hold deadlines and keeps waitlist-offer notifications aligned with reservation status.
+## Features
 
-## Run locally
+- Browse listings by category, keyword, and sort order; view the poster, area, price or time, photo, and current availability.
+- Post items, services, or activities with an optional area; add one image when GCS uploads are configured.
+- Place a temporary hold, confirm or cancel a reservation, and join a FIFO waitlist when a listing is full.
+- Receive in-app waitlist offers and reservation notifications; review active holds, deadlines, and history in My activity.
 
-- Requirements: Docker Desktop with Docker Compose.
-- Copy `.env.example` to ignored `.env` and replace the example passwords and `APP_SECRET`.
-- Start the stack:
+## System architecture
 
-```powershell
-Copy-Item .env.example .env
-docker compose config --quiet
-docker compose up --build -d --wait
-docker compose ps -a
-```
+- **Interface:** React and TypeScript, served by Caddy with `/api` requests forwarded to FastAPI.
+- **Application:** FastAPI handles authentication, listings, reservations, image access, and personal activity.
+- **State:** PostgreSQL is authoritative for capacity and reservation transitions; Redis caches listing metadata but never decides availability.
+- **Background work:** A scheduler publishes transactional outbox events to RabbitMQ; a worker processes waitlist offers and notifications.
+- **Images:** Bundled photos illustrate seeded local listings. When configured, owner uploads are stored in a private GCS bucket and served through the API.
 
-- Open the UI at `http://localhost:5173`; API docs are at `http://localhost:5173/api/docs`.
-- For a **local demo only**, run `docker compose exec api python -m app.seed`. It adds four demo accounts (`alex@example.test`, `sam@example.test`, `taylor@example.test`, `hima@example.test`), six listings with illustrative photos, two confirmed reservations, and a waitlist example. Only those accounts can sign in; there is no sign-up flow. All use `DEMO_PASSWORD` from `.env`. Do not seed a public or real-user deployment.
-- Set `GCS_BUCKET` and Google Application Default Credentials to enable image uploads. With `GCS_BUCKET` blank, listing creation works and image uploads return a configuration error. The GCE demo uses the private bucket in [deployment instructions](deploy/README.md).
-- Demo walkthrough: sign in as Sam and cancel the confirmed **Desk lamp** reservation; sign in as Taylor to see the waitlist offer and confirm the new hold. Alex has a separate confirmed **Badminton** reservation. The six bundled photos illustrate these demo listings; owner-uploaded photos still use private GCS when configured.
-- Stop without deleting database volumes: `docker compose down`.
+## Local demo and verification
 
-## Check the app
+- **Requirements:** Docker Desktop with Docker Compose. Copy `.env.example` to `.env` and replace the example secrets.
+- **Start:** Run `docker compose up --build -d --wait`; open `http://localhost:5173` (`/api/docs` for API documentation).
+- **Demo data:** Run `docker compose exec api python -m app.seed` to add four demo accounts, six illustrated listings, two confirmed reservations, and one waitlist example. The accounts use `DEMO_PASSWORD` from `.env`; no sign-up flow is provided.
+- **Checks:** Run `docker compose exec api pytest -q` and `npm run build` from `frontend/`. The final local backend suite passed 16 integration tests and the frontend build passed.
+- **Measured workload:** A local 20-user mixed Locust run completed 1,685 requests with zero failures and 120 ms aggregate p95 latency. This is a local measurement, not a GCE capacity claim.
 
-- Run integration tests: `docker compose exec api pytest -q`. They use a separate test database and isolated RabbitMQ queues.
-- Check services and worker logs: `docker compose ps -a` and `docker compose logs --tail 30 worker scheduler`.
-- Run the demo-only Locust workload with `tests/requirements.txt`; commands and measured results are in [phase results](docs/PHASE_RESULTS.md).
+## Deployment and project records
 
-## Project notes
-
-- [Deployment](deploy/README.md): private GCE demo, GCS setup, backup, and shutdown.
-- [Implementation plan](IMPLEMENTATION_PLAN.md): architecture, rules, and acceptance criteria.
-- [Phase results](docs/PHASE_RESULTS.md): verified test results and limits.
-- [Image credits](docs/IMAGE_CREDITS.md): sources for the illustrative browse-page photos.
+- **GCE demo:** A single private Ubuntu VM runs the Compose stack; access is through an SSH tunnel. The GCS upload path was verified there during Phase 5. The final UI changes were verified locally.
+- [Original proposal](docs/DCSC_Project_Proposal_Fall26.pdf) and [implementation plan](IMPLEMENTATION_PLAN.md): goals, design, and reservation rules.
+- [Phase results](docs/PHASE_RESULTS.md): test methods, load measurements, fixes, and limitations.
+- [Deployment guide](deploy/README.md): VM, GCS, backup, and shutdown procedures.
+- [Image credits](docs/IMAGE_CREDITS.md): sources for bundled illustrative photos.
