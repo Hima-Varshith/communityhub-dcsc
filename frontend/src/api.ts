@@ -24,6 +24,7 @@ export type Listing = {
 export type Reservation = {
   id: number;
   listing_id: number;
+  listing_title: string;
   status: "PENDING" | "CONFIRMED" | "EXPIRED" | "CANCELLED";
   expires_at: string | null;
   created_at: string;
@@ -32,6 +33,7 @@ export type Reservation = {
 export type WaitlistEntry = {
   id: number;
   listing_id: number;
+  listing_title: string;
   status: "WAITING" | "OFFERED" | "FULFILLED" | "CANCELLED";
   reservation_id: number | null;
   position: number | null;
@@ -41,6 +43,7 @@ export type WaitlistEntry = {
 export type Notification = {
   id: number;
   listing_id: number;
+  listing_title: string;
   reservation_id: number | null;
   kind: "RESERVATION_CONFIRMED" | "RESERVATION_CANCELLED" | "WAITLIST_OFFERED";
   message: string;

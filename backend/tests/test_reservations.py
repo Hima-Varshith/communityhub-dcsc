@@ -44,6 +44,39 @@ def test_login_listing_categories_and_validation(client, user):
     assert invalid.json()["detail"]["code"] == "INVALID_INPUT"
 
 
+def test_listing_search_sort_and_pagination(client, item_listing):
+    original, _, owner_headers = item_listing
+    for title in ("Garden tools", "Bread basket"):
+        response = client.post("/listings", headers=owner_headers, json={
+            "category": "ITEM", "offer_mode": "DONATE", "title": title,
+            "description": "Available nearby", "capacity": 1,
+        })
+        assert response.status_code == 201
+
+    titles = [row["title"] for row in client.get("/listings?sort=title").json()]
+    assert titles == ["Bread basket", "Desk lamp", "Garden tools"]
+    assert [row["title"] for row in client.get("/listings?q=lamp").json()] == [original["title"]]
+    assert [row["title"] for row in client.get("/listings?sort=title&limit=2&offset=2").json()] == ["Garden tools"]
+    assert client.get("/listings?limit=101").status_code == 422
+
+
+def test_my_activity_includes_listing_titles(client, user, item_listing):
+    listing, _, _ = item_listing
+    guest_id, guest_headers = user("activity-guest@example.test")
+    _, waiting_headers = user("activity-waiter@example.test")
+    assert client.post(f"/listings/{listing['id']}/reservations", headers=guest_headers).status_code == 201
+    assert client.post(f"/listings/{listing['id']}/waitlist", headers=waiting_headers).status_code == 201
+    with connect() as conn:
+        conn.execute(
+            """INSERT INTO notifications (user_id, listing_id, event_key, kind, message)
+               VALUES (%s, %s, %s, 'WAITLIST_OFFERED', 'A hold is ready')""",
+            (guest_id, listing["id"], "title-test"),
+        )
+    assert client.get("/me/reservations", headers=guest_headers).json()[0]["listing_title"] == listing["title"]
+    assert client.get("/me/waitlist", headers=waiting_headers).json()[0]["listing_title"] == listing["title"]
+    assert client.get("/me/notifications", headers=guest_headers).json()[0]["listing_title"] == listing["title"]
+
+
 def test_reserve_confirm_cancel_and_waitlist_priority(client, user, item_listing):
     listing, _, owner_headers = item_listing
     listing_id = listing["id"]

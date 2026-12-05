@@ -2,7 +2,7 @@ import logging
 import uuid
 from typing import Literal
 
-from fastapi import Depends, FastAPI, HTTPException, UploadFile, status
+from fastapi import Depends, FastAPI, HTTPException, Query, UploadFile, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 from google.api_core.exceptions import GoogleAPICallError
@@ -85,9 +85,15 @@ def login(body: LoginRequest) -> dict | JSONResponse:
 @app.get("/listings")
 def list_listings(
     category: Literal["ITEM", "SERVICE", "ACTIVITY"] | None = None,
+    q: str = Query(default="", max_length=100),
+    sort: Literal["newest", "oldest", "title"] = "newest",
+    limit: int = Query(default=100, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
 ) -> list[dict]:
+    q = q.strip()
+    use_cache = not q and sort == "newest" and limit == 100 and offset == 0
     key = category or "all"
-    cached = cache.get(key)
+    cached = cache.get(key) if use_cache else None
     if cached is not None:
         if not cached:
             return cached
@@ -99,14 +105,27 @@ def list_listings(
         counts = {row["id"]: row["available_count"] for row in available}
         return [{**listing, "available_count": counts[listing["id"]]} for listing in cached if listing["id"] in counts]
     sql = LISTING_VIEW
-    params: tuple = ()
+    conditions = []
+    params = []
     if category is not None:
-        sql += " WHERE l.category = %s"
-        params = (category,)
-    sql += " ORDER BY l.created_at DESC, l.id DESC LIMIT 100"
+        conditions.append("l.category = %s")
+        params.append(category)
+    if q:
+        conditions.append("(l.title ILIKE %s OR l.description ILIKE %s)")
+        params.extend([f"%{q}%", f"%{q}%"])
+    if conditions:
+        sql += " WHERE " + " AND ".join(conditions)
+    order = {
+        "newest": "l.created_at DESC, l.id DESC",
+        "oldest": "l.created_at ASC, l.id ASC",
+        "title": "lower(l.title) ASC, l.id DESC",
+    }[sort]
+    sql += f" ORDER BY {order} LIMIT %s OFFSET %s"
+    params.extend([limit, offset])
     with connect() as conn:
         listings = conn.execute(sql, params).fetchall()
-    cache.put(key, listings)
+    if use_cache:
+        cache.put(key, listings)
     return listings
 
 
@@ -254,9 +273,11 @@ def get_my_notifications(user: dict = Depends(current_user)) -> list[dict]:
     with connect() as conn:
         return conn.execute(
             """
-            SELECT id, listing_id, reservation_id, kind, message, created_at
-            FROM notifications WHERE user_id = %s
-            ORDER BY created_at DESC, id DESC LIMIT 100
+            SELECT n.id, n.listing_id, l.title AS listing_title, n.reservation_id,
+                   n.kind, n.message, n.created_at
+            FROM notifications n JOIN listings l ON l.id = n.listing_id
+            WHERE n.user_id = %s
+            ORDER BY n.created_at DESC, n.id DESC LIMIT 100
             """,
             (user["id"],),
         ).fetchall()

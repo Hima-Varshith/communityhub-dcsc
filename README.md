@@ -4,7 +4,7 @@ A community marketplace for items, services, and activities, built by Hima Varsh
 
 ## What works
 
-- Browse and post listings; owners can add one optional JPEG, PNG, or WebP image (up to 5 MB).
+- Browse listings with category filters, search, sorting, and paging; owners can post with one optional JPEG, PNG, or WebP photo (up to 5 MB).
 - Reserve one unit, confirm or cancel a pending hold, and join a waitlist when a listing is full.
 - Receive waitlist offers and in-app notifications through the scheduler and RabbitMQ worker.
 - Browse listing metadata through Redis; PostgreSQL supplies current availability and decides reservations.
@@ -39,4 +39,5 @@ docker compose ps -a
 - [Deployment](deploy/README.md): private GCE demo, GCS setup, backup, and shutdown.
 - [Implementation plan](IMPLEMENTATION_PLAN.md): architecture, rules, and acceptance criteria.
 - [Phase results](docs/PHASE_RESULTS.md): verified test results and limits.
+- [Image credits](docs/IMAGE_CREDITS.md): sources for the illustrative browse-page photos.
 - [Continue here](CONTINUE_HERE.md): current handoff and next checkpoint.

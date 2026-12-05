@@ -219,8 +219,10 @@ def my_reservations(user_id: int) -> list[dict]:
     with connect() as conn:
         return conn.execute(
             """
-            SELECT id, listing_id, user_id, status, expires_at, created_at, updated_at
-            FROM reservations WHERE user_id = %s ORDER BY created_at DESC, id DESC
+            SELECT r.id, r.listing_id, l.title AS listing_title, r.user_id,
+                   r.status, r.expires_at, r.created_at, r.updated_at
+            FROM reservations r JOIN listings l ON l.id = r.listing_id
+            WHERE r.user_id = %s ORDER BY r.created_at DESC, r.id DESC
             """,
             (user_id,),
         ).fetchall()
@@ -230,14 +232,16 @@ def my_waitlist(user_id: int) -> list[dict]:
     with connect() as conn:
         return conn.execute(
             """
-            SELECT w.id, w.listing_id, w.user_id, w.status, w.reservation_id,
+            SELECT w.id, w.listing_id, l.title AS listing_title, w.user_id,
+                   w.status, w.reservation_id,
                    w.created_at,
                    CASE WHEN w.status = 'WAITING' THEN (
                        SELECT count(*) FROM waitlist_entries older
                        WHERE older.listing_id = w.listing_id AND older.status = 'WAITING'
                        AND (older.created_at, older.id) <= (w.created_at, w.id)
                    ) ELSE NULL END AS position
-            FROM waitlist_entries w WHERE w.user_id = %s
+            FROM waitlist_entries w JOIN listings l ON l.id = w.listing_id
+            WHERE w.user_id = %s
             ORDER BY w.created_at DESC, w.id DESC
             """,
             (user_id,),

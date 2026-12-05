@@ -7,10 +7,11 @@
 - The `communityhub-demo` VM is **TERMINATED**. Its disk and the private GCS bucket remain. The ignored `backups/communityhub-demo-2026-12-04.sql` predates Phase 5; take a fresh backup before deleting the VM. Keep the VM running through an active test checkpoint, then stop it when work ends or for a long idle gap.
 - Local Compose services were running at the last check. Use `README.md` for startup and tests.
 
-## Next checkpoint: final feature branch
+## Final UI branch
 
-- Start from updated `master` after the Phase 4 and Phase 5 PRs merge. Use a separate feature branch for final UI and application additions.
-- Decide on image presentation and any small user-facing features with the team. Current images are owner uploads. The app still uses demo login; real sign-up and a clean database are needed before any public or real-user launch. Keep demo accounts and load-test listings out of that deployment.
+- Work on `feat/final-feature-additions`, based on merged Phase 4 and Phase 5 `master`.
+- The first UI batch adds server-backed browse search/sorting/paging, listing titles in personal activity API responses, clearer hold/offer actions, photo preview/retry, and three credited illustrative hero photos. Fourteen integration tests and the frontend build passed locally; the local UI and image routes returned HTTP 200. Review the diff before pushing.
+- Current listing photos are owner uploads; the hero photos are illustrations, not listing photos. The app still uses demo login; real sign-up and a clean database are needed before any public or real-user launch. Keep demo accounts and load-test listings out of that deployment.
 - Preserve the reservation and waitlist rules. PostgreSQL remains authoritative for capacity; Redis is only a metadata cache.
 - Before VM deletion, refresh the private off-VM PostgreSQL backup. The GCS bucket contains a live demo image.
 
