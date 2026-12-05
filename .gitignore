@@ -7,4 +7,6 @@ node_modules/
 dist/
 backups/
 phase4-source.tar.gz
+phase5-source.tar.gz
+tests/results/
 .DS_Store

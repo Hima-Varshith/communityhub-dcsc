@@ -18,6 +18,7 @@ export type Listing = {
   starts_at: string | null;
   ends_at: string | null;
   created_at: string;
+  image_path: string | null;
 };
 
 export type Reservation = {
@@ -69,6 +70,10 @@ export async function request<T>(
     },
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
   });
+  return readResponse<T>(response);
+}
+
+async function readResponse<T>(response: Response): Promise<T> {
   const body = await response.json().catch(() => null);
   if (!response.ok) {
     const detail = body?.detail;
@@ -79,4 +84,15 @@ export async function request<T>(
     );
   }
   return body as T;
+}
+
+export async function uploadListingImage(listingId: number, file: File, token: string): Promise<Listing> {
+  const form = new FormData();
+  form.append("file", file);
+  const response = await fetch(`/api/listings/${listingId}/image`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: form,
+  });
+  return readResponse<Listing>(response);
 }
