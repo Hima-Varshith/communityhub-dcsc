@@ -13,6 +13,7 @@ class ListingCreate(BaseModel):
     category: Literal["ITEM", "SERVICE", "ACTIVITY"]
     title: str = Field(min_length=1, max_length=120)
     description: str = Field(min_length=1)
+    location: str | None = Field(default=None, max_length=120)
     capacity: int = Field(gt=0)
     offer_mode: Literal["SALE", "SHARE", "DONATE"] | None = None
     price_cents: int | None = Field(default=None, ge=0)
@@ -23,6 +24,9 @@ class ListingCreate(BaseModel):
     def category_fields(self) -> "ListingCreate":
         self.title = self.title.strip()
         self.description = self.description.strip()
+        self.location = self.location.strip() if self.location is not None else None
+        if self.location == "":
+            self.location = None
         if not self.title or not self.description:
             raise ValueError("Title and description cannot be blank.")
         if self.category == "ITEM":

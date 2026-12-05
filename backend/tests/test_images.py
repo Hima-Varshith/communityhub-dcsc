@@ -1,4 +1,6 @@
 from app import images
+from app.db import connect
+from app.seed import seed
 
 
 def test_optional_image_upload_authorization_and_read(client, user, item_listing, monkeypatch):
@@ -36,3 +38,29 @@ def test_optional_image_upload_authorization_and_read(client, user, item_listing
     assert image_response.content == png
     assert image_response.headers["content-type"] == "image/png"
     assert client.post(f"/listings/{listing_id}/image", headers=owner_headers, files=files).status_code == 409
+
+
+def test_seeded_demo_images_and_reservations_are_repeatable(client, monkeypatch):
+    monkeypatch.delenv("GCS_BUCKET", raising=False)
+    seed()
+    seed()
+    listings = client.get("/listings").json()
+    assert len(listings) == 6
+    for listing in listings:
+        assert listing["location"]
+        assert listing["image_path"].startswith("/demo-images/")
+        photo = client.get(listing["image_path"])
+        assert photo.status_code == 200
+        assert photo.headers["content-type"] == "image/jpeg"
+        assert photo.content.startswith(b"\xff\xd8\xff")
+    with connect() as conn:
+        assert conn.execute("SELECT count(*) AS n FROM users WHERE email = 'hima@example.test'").fetchone()["n"] == 1
+        assert conn.execute("SELECT count(*) AS n FROM reservations WHERE status = 'CONFIRMED'").fetchone()["n"] == 2
+        assert conn.execute("SELECT count(*) AS n FROM waitlist_entries WHERE status = 'WAITING'").fetchone()["n"] == 1
+        lamp = conn.execute("SELECT id, allocated_count FROM listings WHERE seed_key = 'lamp'").fetchone()
+        assert lamp["allocated_count"] == 1
+        conn.execute(
+            "UPDATE listings SET image_object_name = 'demo-override', image_content_type = 'image/png' WHERE id = %s",
+            (lamp["id"],),
+        )
+    assert client.get(f"/listings/{lamp['id']}").json()["image_path"] == f"/listings/{lamp['id']}/image"

@@ -4,11 +4,11 @@ A community marketplace for items, services, and activities, built by Hima Varsh
 
 ## What works
 
-- Browse and post listings; owners can add one optional JPEG, PNG, or WebP image (up to 5 MB).
+- Browse listings with category filters, search, sorting, and paging; owners can post with an optional area and one JPEG, PNG, or WebP photo (up to 5 MB).
 - Reserve one unit, confirm or cancel a pending hold, and join a waitlist when a listing is full.
 - Receive waitlist offers and in-app notifications through the scheduler and RabbitMQ worker.
 - Browse listing metadata through Redis; PostgreSQL supplies current availability and decides reservations.
-- Use the React interface for browsing, posting, listing details, and personal activity.
+- Use listing details to see the poster, area, asking price or time, confirmed bookings, temporary holds, and the next reservation step. My activity shows hold deadlines and keeps waitlist-offer notifications aligned with reservation status.
 
 ## Run locally
 
@@ -24,8 +24,9 @@ docker compose ps -a
 ```
 
 - Open the UI at `http://localhost:5173`; API docs are at `http://localhost:5173/api/docs`.
-- For a **local demo only**, run `docker compose exec api python -m app.seed`. It adds three demo accounts and six sample listings. All demo accounts use `DEMO_PASSWORD` from `.env`. Do not seed a public or real-user deployment.
+- For a **local demo only**, run `docker compose exec api python -m app.seed`. It adds four demo accounts (`alex@example.test`, `sam@example.test`, `taylor@example.test`, `hima@example.test`), six listings with illustrative photos, two confirmed reservations, and a waitlist example. Only those accounts can sign in; there is no sign-up flow. All use `DEMO_PASSWORD` from `.env`. Do not seed a public or real-user deployment.
 - Set `GCS_BUCKET` and Google Application Default Credentials to enable image uploads. With `GCS_BUCKET` blank, listing creation works and image uploads return a configuration error. The GCE demo uses the private bucket in [deployment instructions](deploy/README.md).
+- Demo walkthrough: sign in as Sam and cancel the confirmed **Desk lamp** reservation; sign in as Taylor to see the waitlist offer and confirm the new hold. Alex has a separate confirmed **Badminton** reservation. The six bundled photos illustrate these demo listings; owner-uploaded photos still use private GCS when configured.
 - Stop without deleting database volumes: `docker compose down`.
 
 ## Check the app
@@ -39,4 +40,5 @@ docker compose ps -a
 - [Deployment](deploy/README.md): private GCE demo, GCS setup, backup, and shutdown.
 - [Implementation plan](IMPLEMENTATION_PLAN.md): architecture, rules, and acceptance criteria.
 - [Phase results](docs/PHASE_RESULTS.md): verified test results and limits.
+- [Image credits](docs/IMAGE_CREDITS.md): sources for the illustrative browse-page photos.
 - [Continue here](CONTINUE_HERE.md): current handoff and next checkpoint.

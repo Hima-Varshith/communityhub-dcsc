@@ -1,10 +1,11 @@
 import logging
 import uuid
+from pathlib import Path
 from typing import Literal
 
-from fastapi import Depends, FastAPI, HTTPException, UploadFile, status
+from fastapi import Depends, FastAPI, HTTPException, Query, UploadFile, status
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from google.api_core.exceptions import GoogleAPICallError
 from google.auth.exceptions import GoogleAuthError
 
@@ -40,11 +41,14 @@ async def invalid_request(_, error: RequestValidationError) -> JSONResponse:
 
 LISTING_VIEW = """
     SELECT l.id, l.owner_id, u.display_name AS owner_name, l.category,
-           l.offer_mode, l.title, l.description, l.capacity,
+           l.offer_mode, l.title, l.description, l.location, l.capacity,
            l.capacity - l.allocated_count AS available_count,
+           (SELECT count(*) FROM reservations r WHERE r.listing_id = l.id AND r.status = 'CONFIRMED') AS confirmed_count,
            l.price_cents, l.starts_at, l.ends_at, l.created_at,
-           CASE WHEN l.image_object_name IS NULL THEN NULL
-                ELSE '/listings/' || l.id || '/image' END AS image_path
+           CASE WHEN l.image_object_name IS NOT NULL THEN '/listings/' || l.id || '/image'
+                WHEN l.seed_key IN ('lamp', 'books', 'chair', 'tutoring', 'moving', 'badminton')
+                THEN '/demo-images/' || l.seed_key
+                ELSE NULL END AS image_path
     FROM listings l JOIN users u ON u.id = l.owner_id
 """
 
@@ -85,28 +89,49 @@ def login(body: LoginRequest) -> dict | JSONResponse:
 @app.get("/listings")
 def list_listings(
     category: Literal["ITEM", "SERVICE", "ACTIVITY"] | None = None,
+    q: str = Query(default="", max_length=100),
+    sort: Literal["newest", "oldest", "title"] = "newest",
+    limit: int = Query(default=100, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
 ) -> list[dict]:
+    q = q.strip()
+    use_cache = not q and sort == "newest" and limit == 100 and offset == 0
     key = category or "all"
-    cached = cache.get(key)
+    cached = cache.get(key) if use_cache else None
     if cached is not None:
         if not cached:
             return cached
         with connect() as conn:
             available = conn.execute(
-                "SELECT id, capacity - allocated_count AS available_count FROM listings WHERE id = ANY(%s)",
+                """SELECT l.id, l.capacity - l.allocated_count AS available_count,
+                          (SELECT count(*) FROM reservations r WHERE r.listing_id = l.id AND r.status = 'CONFIRMED') AS confirmed_count
+                   FROM listings l WHERE l.id = ANY(%s)""",
                 ([listing["id"] for listing in cached],),
             ).fetchall()
-        counts = {row["id"]: row["available_count"] for row in available}
-        return [{**listing, "available_count": counts[listing["id"]]} for listing in cached if listing["id"] in counts]
+        counts = {row["id"]: {"available_count": row["available_count"], "confirmed_count": row["confirmed_count"]} for row in available}
+        return [{**listing, **counts[listing["id"]]} for listing in cached if listing["id"] in counts]
     sql = LISTING_VIEW
-    params: tuple = ()
+    conditions = []
+    params = []
     if category is not None:
-        sql += " WHERE l.category = %s"
-        params = (category,)
-    sql += " ORDER BY l.created_at DESC, l.id DESC LIMIT 100"
+        conditions.append("l.category = %s")
+        params.append(category)
+    if q:
+        conditions.append("(l.title ILIKE %s OR l.description ILIKE %s)")
+        params.extend([f"%{q}%", f"%{q}%"])
+    if conditions:
+        sql += " WHERE " + " AND ".join(conditions)
+    order = {
+        "newest": "l.created_at DESC, l.id DESC",
+        "oldest": "l.created_at ASC, l.id ASC",
+        "title": "lower(l.title) ASC, l.id DESC",
+    }[sort]
+    sql += f" ORDER BY {order} LIMIT %s OFFSET %s"
+    params.extend([limit, offset])
     with connect() as conn:
         listings = conn.execute(sql, params).fetchall()
-    cache.put(key, listings)
+    if use_cache:
+        cache.put(key, listings)
     return listings
 
 
@@ -116,12 +141,14 @@ def get_listing(listing_id: int) -> dict:
     if cached is not None:
         with connect() as conn:
             count = conn.execute(
-                "SELECT capacity - allocated_count AS available_count FROM listings WHERE id = %s",
+                """SELECT l.capacity - l.allocated_count AS available_count,
+                          (SELECT count(*) FROM reservations r WHERE r.listing_id = l.id AND r.status = 'CONFIRMED') AS confirmed_count
+                   FROM listings l WHERE l.id = %s""",
                 (listing_id,),
             ).fetchone()
         if count is None:
             raise not_found("Listing")
-        return {**cached, "available_count": count["available_count"]}
+        return {**cached, "available_count": count["available_count"], "confirmed_count": count["confirmed_count"]}
     with connect() as conn:
         listing = conn.execute(LISTING_VIEW + " WHERE l.id = %s", (listing_id,)).fetchone()
     if listing is None:
@@ -136,14 +163,14 @@ def create_listing(body: ListingCreate, user: dict = Depends(current_user)) -> d
         created = conn.execute(
             """
             INSERT INTO listings
-                (owner_id, category, offer_mode, title, description, capacity,
+                (owner_id, category, offer_mode, title, description, location, capacity,
                  price_cents, starts_at, ends_at)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING id
             """,
             (
                 user["id"], body.category, body.offer_mode, body.title,
-                body.description, body.capacity, body.price_cents,
+                body.description, body.location, body.capacity, body.price_cents,
                 body.starts_at, body.ends_at,
             ),
         ).fetchone()
@@ -219,6 +246,17 @@ def get_listing_image(listing_id: int) -> Response:
     return Response(content=data, media_type=listing["image_content_type"], headers={"Cache-Control": "private, max-age=60"})
 
 
+@app.get("/demo-images/{name}")
+def get_demo_image(name: str) -> FileResponse:
+    if name not in {"lamp", "books", "chair", "tutoring", "moving", "badminton"}:
+        raise not_found("Image")
+    return FileResponse(
+        Path(__file__).parent / "demo_images" / f"{name}.jpg",
+        media_type="image/jpeg",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
+
+
 @app.post("/listings/{listing_id}/reservations", status_code=status.HTTP_201_CREATED, response_model=None)
 def create_reservation(listing_id: int, user: dict = Depends(current_user)) -> dict | JSONResponse:
     return reserve(listing_id, user["id"])
@@ -254,9 +292,13 @@ def get_my_notifications(user: dict = Depends(current_user)) -> list[dict]:
     with connect() as conn:
         return conn.execute(
             """
-            SELECT id, listing_id, reservation_id, kind, message, created_at
-            FROM notifications WHERE user_id = %s
-            ORDER BY created_at DESC, id DESC LIMIT 100
+            SELECT n.id, n.listing_id, l.title AS listing_title, n.reservation_id,
+                   n.kind, n.message, n.created_at,
+                   r.status AS reservation_status, r.expires_at AS reservation_expires_at
+            FROM notifications n JOIN listings l ON l.id = n.listing_id
+            LEFT JOIN reservations r ON r.id = n.reservation_id
+            WHERE n.user_id = %s
+            ORDER BY n.created_at DESC, n.id DESC LIMIT 100
             """,
             (user["id"],),
         ).fetchall()
