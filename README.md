@@ -36,8 +36,8 @@
 
 ## GCE demo deployment
 
-- Provision an Ubuntu VM with Docker, transfer the reviewed source, create a private `.env`, and start the stack with `sudo docker compose --env-file .env -f compose.yaml -f compose.cloud.yaml up --build -d`. Access the web interface through an SSH tunnel; the VM does not expose a public web endpoint.
-- Follow the [deployment guide](deploy/README.md) for exact VM setup, tunnel, optional private GCS image storage, backup, and shutdown commands. The GCS upload path was verified on the VM during Phase 5; the final UI changes were verified locally.
+- The course demo ran on an Ubuntu VM accessed through an SSH tunnel, with optional private GCS image storage. The GCS upload path was verified on the VM during Phase 5; the final UI changes were verified locally. These cloud resources were removed after the presentation recording.
+- To recreate the service, follow the [deployment guide](deploy/README.md) to provision the VM, bucket, and service account; transfer the reviewed source; set a private `.env`; and start the Compose stack. The guide also covers tunnel access, backup, and shutdown.
 
 ## Project records
 

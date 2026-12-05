@@ -1,6 +1,12 @@
 # Minimal GCE deployment
 
-CommunityHub uses one Ubuntu 24.04 Compute Engine VM running the repository's Docker Compose stack. The browser reaches the VM through an SSH tunnel at `http://localhost:5173`; there is no public web endpoint or domain. PostgreSQL and RabbitMQ use named Docker volumes on the VM's boot disk. Redis is an ephemeral listing cache. This is a course demo setup, not a highly available service.
+The tested CommunityHub cloud setup used one Ubuntu 24.04 Compute Engine VM running the repository's Docker Compose stack. The browser reached the VM through an SSH tunnel at `http://localhost:5173`; there was no public web endpoint or domain. PostgreSQL and RabbitMQ used named Docker volumes on the VM's boot disk. Redis was an ephemeral listing cache. The demo resources were removed after the final presentation recording; the steps below recreate them.
+
+## Cleanup record
+
+- On December 4, 2026, the `communityhub-demo` VM and its auto-deleting 20 GB boot disk were removed. The private `dcsc-fall26-ucb-communityhub-images` bucket and dedicated `communityhub-images` service account were also removed.
+- After cleanup, the project had no VM instances, persistent disks, GCS buckets, snapshots, or reserved IP addresses. The GCP project, billing link, default network/firewall rules, and Compute Engine default service account were retained.
+- A final PostgreSQL dump and the one test image were saved off-cloud in the owner's ignored `backups/` folder. They are not in this public repository. Running `app.seed` on a recreated VM is sufficient for a fresh course demo.
 
 ## Resources and cost control
 
@@ -12,12 +18,15 @@ CommunityHub uses one Ubuntu 24.04 Compute Engine VM running the repository's Do
 
 At published US central rates, an always-running month is roughly $16–17 for the VM, in-use external IPv4 address, and 20 GB standard disk, before egress, taxes, and any discounts. The actual bill and promotional-credit eligibility can differ. See [Compute Engine](https://cloud.google.com/products/compute/pricing/general-purpose), [external IPv4](https://cloud.google.com/vpc/pricing), and [disk](https://cloud.google.com/products/block-storage) pricing.
 
-## Provision or resume
+## Recreate the cloud demo
 
-Run these from PowerShell on the authenticated workstation. `gcloud.cmd` avoids PowerShell's script-execution restriction on this machine. Creating the VM starts billing, so obtain explicit approval before running it.
+Run these from PowerShell on an authenticated workstation with access to project `dcsc-fall26-ucb`. `gcloud.cmd` avoids PowerShell's script-execution restriction on this machine. Creating the VM and disk can start billing. The bucket is private, uses uniform bucket-level access, and has soft delete disabled to match the tested demo configuration.
 
 ```powershell
-gcloud.cmd compute instances create communityhub-demo --project=dcsc-fall26-ucb --zone=us-central1-a --machine-type=e2-small --image-family=ubuntu-2404-lts-amd64 --image-project=ubuntu-os-cloud --boot-disk-type=pd-standard --boot-disk-size=20GB
+gcloud.cmd iam service-accounts create communityhub-images --project=dcsc-fall26-ucb --display-name="CommunityHub image demo"
+gcloud.cmd storage buckets create gs://dcsc-fall26-ucb-communityhub-images --project=dcsc-fall26-ucb --location=us-central1 --default-storage-class=STANDARD --uniform-bucket-level-access --public-access-prevention --soft-delete-duration=0
+gcloud.cmd storage buckets add-iam-policy-binding gs://dcsc-fall26-ucb-communityhub-images --member="serviceAccount:communityhub-images@dcsc-fall26-ucb.iam.gserviceaccount.com" --role=roles/storage.objectUser
+gcloud.cmd compute instances create communityhub-demo --project=dcsc-fall26-ucb --zone=us-central1-a --machine-type=e2-small --image-family=ubuntu-2404-lts-amd64 --image-project=ubuntu-os-cloud --boot-disk-type=pd-standard --boot-disk-size=20GB --service-account=communityhub-images@dcsc-fall26-ucb.iam.gserviceaccount.com --scopes=cloud-platform
 gcloud.cmd compute ssh communityhub-demo --project=dcsc-fall26-ucb --zone=us-central1-a
 ```
 
@@ -45,7 +54,7 @@ Use an archive made from the pushed commit you intend to test. Keep `phase5-sour
 
 Replace `POSTGRES_PASSWORD`, `RABBITMQ_PASSWORD`, `APP_SECRET`, and `DEMO_PASSWORD` with distinct, strong values. Use long random hexadecimal strings for the database, queue, and app secrets: those values are also embedded in connection URLs, so punctuation such as `@`, `/`, `:`, and `$` can break parsing or Compose interpolation. Keep `.env` off Git and use only demo accounts/data.
 
-For optional listing images, set `GCS_BUCKET=dcsc-fall26-ucb-communityhub-images`. This existing bucket is private in `us-central1`; the VM uses `communityhub-images@dcsc-fall26-ucb.iam.gserviceaccount.com` with bucket-level `roles/storage.objectUser` and a `cloud-platform` OAuth scope. No service-account key file is needed. Leave `GCS_BUCKET` blank when running locally without GCS; listing creation still works. Redis caches listing metadata for 30 seconds by default, while every availability read and reservation decision uses PostgreSQL.
+For optional listing images, set `GCS_BUCKET=dcsc-fall26-ucb-communityhub-images`. The bucket created above is private in `us-central1`; the VM uses `communityhub-images@dcsc-fall26-ucb.iam.gserviceaccount.com` with bucket-level `roles/storage.objectUser` and a `cloud-platform` OAuth scope. No service-account key file is needed. Leave `GCS_BUCKET` blank when running locally without GCS; listing creation still works. Redis caches listing metadata for 30 seconds by default, while every availability read and reservation decision uses PostgreSQL.
 
 Run:
 
@@ -79,6 +88,8 @@ sudo docker compose --env-file .env -f compose.yaml -f compose.cloud.yaml exec -
 ```
 
 Keep that file private. The boot disk persists across normal VM stops/restarts, but deleting the VM with its boot disk can erase the data. To stop compute charges when idle, run `gcloud.cmd compute instances stop communityhub-demo --project=dcsc-fall26-ucb --zone=us-central1-a` from PowerShell. The ephemeral external IP may change on restart; reconnect through `gcloud.cmd compute ssh` rather than storing the IP.
+
+The seed command recreates the four demo accounts, six sample listings, and their example reservations on a new database. A PostgreSQL dump is needed only to recover the previous cloud database state. Uploaded GCS images must be backed up and restored separately; database rows alone do not contain the image bytes.
 
 Copy the backup off the VM from PowerShell before deleting it:
 
