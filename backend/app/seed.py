@@ -12,6 +12,7 @@ def seed() -> None:
         ("alex@example.test", "Alex"),
         ("sam@example.test", "Sam"),
         ("taylor@example.test", "Taylor"),
+        ("hima@example.test", "Hima"),
     ]
     with connect() as conn:
         for email, name in users:
@@ -91,7 +92,7 @@ def seed() -> None:
                     (lamp_id, taylor_id),
                 )
     cache.invalidate_collections()
-    print("Ensured three demo users, six listings, two reservations, and one waitlist example.")
+    print("Ensured four demo users, six listings, two reservations, and one waitlist example.")
 
 
 if __name__ == "__main__":

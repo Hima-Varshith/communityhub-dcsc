@@ -53,6 +53,7 @@ def test_seeded_demo_images_and_reservations_are_repeatable(client, monkeypatch)
         assert photo.headers["content-type"] == "image/jpeg"
         assert photo.content.startswith(b"\xff\xd8\xff")
     with connect() as conn:
+        assert conn.execute("SELECT count(*) AS n FROM users WHERE email = 'hima@example.test'").fetchone()["n"] == 1
         assert conn.execute("SELECT count(*) AS n FROM reservations WHERE status = 'CONFIRMED'").fetchone()["n"] == 2
         assert conn.execute("SELECT count(*) AS n FROM waitlist_entries WHERE status = 'WAITING'").fetchone()["n"] == 1
         lamp = conn.execute("SELECT id, allocated_count FROM listings WHERE seed_key = 'lamp'").fetchone()
