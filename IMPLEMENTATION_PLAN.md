@@ -1,6 +1,6 @@
 # CommunityHub implementation plan
 
-**Status:** Documentation is committed on `master`; `feat/mvp-foundation` is the implementation branch. Phases 0–3 are locally verified; cloud deployment and optional integrations remain planned. This roadmap is based on `PROJECT_CONTEXT_FOR_CODEX.md`, the six-page `docs/DCSC_Project_Proposal_Fall26.pdf`, and an inspection of the repository. Phases are ordered by dependency and acceptance criteria for a two-person team. Discuss each checkpoint before implementation; request explicit approval before file changes and before commits.
+**Status:** Phases 0–3 are locally verified and merged into `master` through PR #1. Phase 4 deployment was verified on GCE on `feat/phase-4-deployment`; the VM is stopped. Phase 5 integrations remain unverified. This roadmap is based on `PROJECT_CONTEXT_FOR_CODEX.md`, the six-page `docs/DCSC_Project_Proposal_Fall26.pdf`, and an inspection of the repository. Phases are ordered by dependency and acceptance criteria for a two-person team. Discuss each checkpoint before implementation; request explicit approval before file changes and before commits.
 
 ## Finish line and scope
 
@@ -76,9 +76,9 @@ The seed command creates multiple demo users and curated examples in each listin
 
 ### 4. GCE deployment and operational check
 
-**Build:** `deploy/` instructions/config for one small Compute Engine VM running the same Compose stack first; use a second VM only if already available and needed. Put persistent database data on an attached disk/volume, configure firewall to expose only the web entry point and needed admin access, and keep PostgreSQL/RabbitMQ/Redis private. Provide environment/secrets setup, image build or pull steps, migration/seed/run/restart commands, and a basic backup note. GCS remains managed outside the VM. Avoid Kubernetes.
+**Build:** `deploy/` instructions/config for one small Compute Engine VM running the same Compose stack. Keep PostgreSQL and RabbitMQ in persistent Docker volumes on the VM disk. Bind the frontend and API to VM localhost, and reach the frontend through an SSH tunnel; a public web URL, domain, and TLS setup are outside this demo's scope. Provide environment/secrets setup, image build or pull steps, migration/seed/run/restart commands, and a basic backup note. GCS remains managed outside the VM. Avoid Kubernetes.
 
-**Dependencies:** Phase 3 and available GCP project/quota/credentials. **Verify:** execute the README deploy sequence on GCE, check `docker compose ps` and service logs, open the deployed UI, and run one real reservation/expiry/waitlist scenario against the deployed API. Restart services and confirm persisted data survives. **Accept:** the cloud URL runs the core application and queue/worker path, not only a static UI. **Risk:** quotas, cost, ingress/TLS, and host memory are unknown; validate early and document the actual topology and any unfinished cloud step without claiming deployment.
+**Dependencies:** Phase 3 and available GCP project/quota/credentials. **Verify:** execute the deployment sequence on GCE, check `docker compose ps` and service logs, open the deployed UI through the SSH tunnel, and run one real reservation/expiry/waitlist scenario against the deployed API. Restart services and confirm persisted data survives. **Accept:** the cloud VM runs the core application and queue/worker path, not only a static UI. **Risk:** quotas, cost, SSH access, and host memory; validate early and document the actual topology and any unfinished cloud step without claiming deployment.
 
 ### 5. Redis, GCS, and measured tests
 
@@ -101,7 +101,7 @@ At each checkpoint, review the proposed files and behavior before editing; then 
 1. **Reservation edge rules:** one unit per reservation, one service slot per listing, and no owner self-reservation are agreed choices. An expired waitlist offer requires rejoining at the tail.
 2. **Identity details:** seeded accounts with hashed passwords, email/password login, a 12-hour signed token, and browser-only logout are the agreed MVP design. Client-supplied user IDs alone would not protect ownership in normal demo flows.
 3. **Hold and retry policy:** use a configurable 10-minute default hold, five-second expiry poll, and three worker processing attempts followed by a durable failed queue. Use short hold overrides only in tests.
-4. **GCP readiness:** project, budget/quota, VM access, domain/TLS approach, and GCS bucket/credential method are unknown. The proposal's 2–3 VMs are conditional, so one VM is the proposed initial topology.
+4. **GCP readiness:** `dcsc-fall26-ucb` hosted the verified one-VM deployment on `communityhub-demo` in `us-central1-a`. SSH-tunneled access, the core API/worker flow, restart persistence, backup export, and ten integration tests passed; the VM is stopped. The user reported $48.75 promotional credit expiring August 2027, but the balance was not independently verified. GCS bucket/credential method remains a Phase 5 decision.
 5. **Database/queue consistency:** Phase 2 uses a small transactional outbox. Retain the documented weaker delivery fallback only if later constraints force a deliberate scope reduction.
 6. **Images and cache:** the proposal includes GCS and Redis, while the context prioritizes them after the core. Confirm whether either is mandatory for grading beyond the four-category minimum; until then, treat them as committed stretch integrations, not optional product features.
 

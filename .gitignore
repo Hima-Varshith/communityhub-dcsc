@@ -5,4 +5,6 @@ __pycache__/
 .pytest_cache/
 node_modules/
 dist/
+backups/
+phase4-source.tar.gz
 .DS_Store
