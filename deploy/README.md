@@ -21,7 +21,7 @@ gcloud.cmd compute instances create communityhub-demo --project=dcsc-fall26-ucb 
 gcloud.cmd compute ssh communityhub-demo --project=dcsc-fall26-ucb --zone=us-central1-a
 ```
 
-On the VM, follow the [official Ubuntu Docker Engine installation](https://docs.docker.com/engine/install/ubuntu/) using Docker's apt repository, including the Compose plugin. Verify `sudo docker version` and `sudo docker compose version`. This repository is private, so transfer an archive of the reviewed branch from the workstation. Run in PowerShell from the repository root:
+On the VM, follow the [official Ubuntu Docker Engine installation](https://docs.docker.com/engine/install/ubuntu/) using Docker's apt repository, including the Compose plugin. Verify `sudo docker version` and `sudo docker compose version`. Transfer an archive of the reviewed commit from the workstation so the deployed source matches the version you tested. Run in PowerShell from the repository root:
 
 ```powershell
 $branch = "master"
