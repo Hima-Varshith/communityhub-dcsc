@@ -1,10 +1,11 @@
 import logging
 import uuid
+from pathlib import Path
 from typing import Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, UploadFile, status
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from google.api_core.exceptions import GoogleAPICallError
 from google.auth.exceptions import GoogleAuthError
 
@@ -43,8 +44,10 @@ LISTING_VIEW = """
            l.offer_mode, l.title, l.description, l.capacity,
            l.capacity - l.allocated_count AS available_count,
            l.price_cents, l.starts_at, l.ends_at, l.created_at,
-           CASE WHEN l.image_object_name IS NULL THEN NULL
-                ELSE '/listings/' || l.id || '/image' END AS image_path
+           CASE WHEN l.image_object_name IS NOT NULL THEN '/listings/' || l.id || '/image'
+                WHEN l.seed_key IN ('lamp', 'books', 'chair', 'tutoring', 'moving', 'badminton')
+                THEN '/demo-images/' || l.seed_key
+                ELSE NULL END AS image_path
     FROM listings l JOIN users u ON u.id = l.owner_id
 """
 
@@ -236,6 +239,17 @@ def get_listing_image(listing_id: int) -> Response:
         logger.exception("Listing image read failed for listing %s", listing_id)
         raise HTTPException(502, detail={"code": "IMAGE_STORAGE_ERROR", "message": "Image storage is unavailable."})
     return Response(content=data, media_type=listing["image_content_type"], headers={"Cache-Control": "private, max-age=60"})
+
+
+@app.get("/demo-images/{name}")
+def get_demo_image(name: str) -> FileResponse:
+    if name not in {"lamp", "books", "chair", "tutoring", "moving", "badminton"}:
+        raise not_found("Image")
+    return FileResponse(
+        Path(__file__).parent / "demo_images" / f"{name}.jpg",
+        media_type="image/jpeg",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
 
 
 @app.post("/listings/{listing_id}/reservations", status_code=status.HTTP_201_CREATED, response_model=None)

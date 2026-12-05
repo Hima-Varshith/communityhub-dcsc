@@ -2,6 +2,7 @@ import os
 from datetime import datetime, timedelta, timezone
 
 from app.auth import hash_password
+from app import cache
 from app.db import connect
 
 
@@ -48,7 +49,49 @@ def seed() -> None:
                 """,
                 (key, ids[email], category, mode, title, description, capacity, price, begins, ends),
             )
-    print("Seeded three demo users and six category examples (safe to rerun).")
+        listing_ids = {
+            row["seed_key"]: row["id"]
+            for row in conn.execute(
+                "SELECT id, seed_key FROM listings WHERE seed_key = ANY(%s)",
+                ([example[0] for example in examples],),
+            ).fetchall()
+        }
+        for key, email in (("lamp", "sam@example.test"), ("badminton", "alex@example.test")):
+            listing_id, user_id = listing_ids[key], ids[email]
+            existing = conn.execute(
+                "SELECT id FROM reservations WHERE listing_id = %s AND user_id = %s LIMIT 1",
+                (listing_id, user_id),
+            ).fetchone()
+            if existing is None:
+                reserved = conn.execute(
+                    """UPDATE listings SET allocated_count = allocated_count + 1
+                       WHERE id = %s AND allocated_count < capacity RETURNING id""",
+                    (listing_id,),
+                ).fetchone()
+                if reserved is not None:
+                    conn.execute(
+                        """INSERT INTO reservations (listing_id, user_id, status)
+                           VALUES (%s, %s, 'CONFIRMED')""",
+                        (listing_id, user_id),
+                    )
+        lamp_id, taylor_id = listing_ids["lamp"], ids["taylor@example.test"]
+        waiting = conn.execute(
+            "SELECT id FROM waitlist_entries WHERE listing_id = %s AND user_id = %s LIMIT 1",
+            (lamp_id, taylor_id),
+        ).fetchone()
+        if waiting is None:
+            full = conn.execute(
+                "SELECT allocated_count = capacity AS value FROM listings WHERE id = %s",
+                (lamp_id,),
+            ).fetchone()["value"]
+            if full:
+                conn.execute(
+                    """INSERT INTO waitlist_entries (listing_id, user_id, status)
+                       VALUES (%s, %s, 'WAITING')""",
+                    (lamp_id, taylor_id),
+                )
+    cache.invalidate_collections()
+    print("Ensured three demo users, six listings, two reservations, and one waitlist example.")
 
 
 if __name__ == "__main__":

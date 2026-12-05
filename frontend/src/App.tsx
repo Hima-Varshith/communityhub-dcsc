@@ -259,7 +259,7 @@ export default function App() {
 
       {screen === "login" && <section className="form-page"><div className="form-intro"><p className="eyebrow">Welcome back</p><h1>Sign in to join in.</h1><p>Browse freely, then sign in to reserve, join a waitlist, or post a listing.</p></div><form className="form-card" onSubmit={login}>
         <label>Email<input autoComplete="username" onChange={(event) => setEmail(event.target.value)} required type="email" value={email} /></label><label>Password<input autoComplete="current-password" onChange={(event) => setPassword(event.target.value)} required type="password" value={password} /></label>
-        <button className="button" disabled={busy} type="submit">{busy ? "Signing in…" : "Sign in"}</button><p className="form-hint">Demo accounts: alex@example.test, sam@example.test, and taylor@example.test. Use the password set in your local environment.</p>
+        <button className="button" disabled={busy} type="submit">{busy ? "Signing in…" : "Sign in"}</button><p className="form-hint">Only the demo accounts alex@example.test, sam@example.test, and taylor@example.test can sign in. Use the password set in your local environment; sign-up is not available yet.</p>
       </form></section>}
 
       {screen === "create" && session && <section className="form-page create-page"><div className="form-intro"><p className="eyebrow">Contribute something</p><h1>Post a listing.</h1><p>Share an item, offer a service time slot, or bring people together for an activity.</p></div><form className="form-card" onSubmit={createListing}>
