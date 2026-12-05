@@ -32,6 +32,7 @@
 ## Deployment and project records
 
 - **GCE demo:** A single private Ubuntu VM runs the Compose stack; access is through an SSH tunnel. The GCS upload path was verified there during Phase 5. The final UI changes were verified locally.
+- [Final project report](docs/DCSC_Project_Report_Fall26.pdf): project goals, system architecture, implementation, evaluation, and limitations.
 - [Original proposal](docs/DCSC_Project_Proposal_Fall26.pdf) and [implementation plan](IMPLEMENTATION_PLAN.md): goals, design, and reservation rules.
 - [Phase results](docs/PHASE_RESULTS.md): test methods, load measurements, fixes, and limitations.
 - [Deployment guide](deploy/README.md): VM, GCS, backup, and shutdown procedures.
