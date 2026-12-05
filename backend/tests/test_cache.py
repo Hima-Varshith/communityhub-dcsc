@@ -16,10 +16,14 @@ def test_cached_listing_metadata_uses_live_postgres_capacity(client, user, item_
     assert redis_client.exists(f"{namespace}:listing:v1:{listing_id}")
 
     _, guest_headers = user("cache-guest@example.test")
-    assert client.post(f"/listings/{listing_id}/reservations", headers=guest_headers).status_code == 201
+    held = client.post(f"/listings/{listing_id}/reservations", headers=guest_headers)
+    assert held.status_code == 201
     assert client.get(f"/listings/{listing_id}").json()["available_count"] == 0
     assert client.get("/listings").json()[0]["available_count"] == 0
     assert redis_client.exists(f"{namespace}:listing:v1:all")
+    assert client.post(f"/reservations/{held.json()['id']}/confirm", headers=guest_headers).status_code == 200
+    assert client.get(f"/listings/{listing_id}").json()["confirmed_count"] == 1
+    assert client.get("/listings").json()[0]["confirmed_count"] == 1
 
     created = client.post("/listings", headers=owner_headers, json={
         "category": "ITEM", "offer_mode": "DONATE", "title": "Second item",

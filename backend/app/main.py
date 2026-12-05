@@ -41,8 +41,9 @@ async def invalid_request(_, error: RequestValidationError) -> JSONResponse:
 
 LISTING_VIEW = """
     SELECT l.id, l.owner_id, u.display_name AS owner_name, l.category,
-           l.offer_mode, l.title, l.description, l.capacity,
+           l.offer_mode, l.title, l.description, l.location, l.capacity,
            l.capacity - l.allocated_count AS available_count,
+           (SELECT count(*) FROM reservations r WHERE r.listing_id = l.id AND r.status = 'CONFIRMED') AS confirmed_count,
            l.price_cents, l.starts_at, l.ends_at, l.created_at,
            CASE WHEN l.image_object_name IS NOT NULL THEN '/listings/' || l.id || '/image'
                 WHEN l.seed_key IN ('lamp', 'books', 'chair', 'tutoring', 'moving', 'badminton')
@@ -102,11 +103,13 @@ def list_listings(
             return cached
         with connect() as conn:
             available = conn.execute(
-                "SELECT id, capacity - allocated_count AS available_count FROM listings WHERE id = ANY(%s)",
+                """SELECT l.id, l.capacity - l.allocated_count AS available_count,
+                          (SELECT count(*) FROM reservations r WHERE r.listing_id = l.id AND r.status = 'CONFIRMED') AS confirmed_count
+                   FROM listings l WHERE l.id = ANY(%s)""",
                 ([listing["id"] for listing in cached],),
             ).fetchall()
-        counts = {row["id"]: row["available_count"] for row in available}
-        return [{**listing, "available_count": counts[listing["id"]]} for listing in cached if listing["id"] in counts]
+        counts = {row["id"]: {"available_count": row["available_count"], "confirmed_count": row["confirmed_count"]} for row in available}
+        return [{**listing, **counts[listing["id"]]} for listing in cached if listing["id"] in counts]
     sql = LISTING_VIEW
     conditions = []
     params = []
@@ -138,12 +141,14 @@ def get_listing(listing_id: int) -> dict:
     if cached is not None:
         with connect() as conn:
             count = conn.execute(
-                "SELECT capacity - allocated_count AS available_count FROM listings WHERE id = %s",
+                """SELECT l.capacity - l.allocated_count AS available_count,
+                          (SELECT count(*) FROM reservations r WHERE r.listing_id = l.id AND r.status = 'CONFIRMED') AS confirmed_count
+                   FROM listings l WHERE l.id = %s""",
                 (listing_id,),
             ).fetchone()
         if count is None:
             raise not_found("Listing")
-        return {**cached, "available_count": count["available_count"]}
+        return {**cached, "available_count": count["available_count"], "confirmed_count": count["confirmed_count"]}
     with connect() as conn:
         listing = conn.execute(LISTING_VIEW + " WHERE l.id = %s", (listing_id,)).fetchone()
     if listing is None:
@@ -158,14 +163,14 @@ def create_listing(body: ListingCreate, user: dict = Depends(current_user)) -> d
         created = conn.execute(
             """
             INSERT INTO listings
-                (owner_id, category, offer_mode, title, description, capacity,
+                (owner_id, category, offer_mode, title, description, location, capacity,
                  price_cents, starts_at, ends_at)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING id
             """,
             (
                 user["id"], body.category, body.offer_mode, body.title,
-                body.description, body.capacity, body.price_cents,
+                body.description, body.location, body.capacity, body.price_cents,
                 body.starts_at, body.ends_at,
             ),
         ).fetchone()
@@ -288,8 +293,10 @@ def get_my_notifications(user: dict = Depends(current_user)) -> list[dict]:
         return conn.execute(
             """
             SELECT n.id, n.listing_id, l.title AS listing_title, n.reservation_id,
-                   n.kind, n.message, n.created_at
+                   n.kind, n.message, n.created_at,
+                   r.status AS reservation_status, r.expires_at AS reservation_expires_at
             FROM notifications n JOIN listings l ON l.id = n.listing_id
+            LEFT JOIN reservations r ON r.id = n.reservation_id
             WHERE n.user_id = %s
             ORDER BY n.created_at DESC, n.id DESC LIMIT 100
             """,

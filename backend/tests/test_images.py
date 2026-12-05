@@ -47,6 +47,7 @@ def test_seeded_demo_images_and_reservations_are_repeatable(client, monkeypatch)
     listings = client.get("/listings").json()
     assert len(listings) == 6
     for listing in listings:
+        assert listing["location"]
         assert listing["image_path"].startswith("/demo-images/")
         photo = client.get(listing["image_path"])
         assert photo.status_code == 200

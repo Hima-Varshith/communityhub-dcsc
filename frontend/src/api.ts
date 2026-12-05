@@ -12,8 +12,10 @@ export type Listing = {
   offer_mode: OfferMode | null;
   title: string;
   description: string;
+  location: string | null;
   capacity: number;
   available_count: number;
+  confirmed_count: number;
   price_cents: number | null;
   starts_at: string | null;
   ends_at: string | null;
@@ -47,6 +49,8 @@ export type Notification = {
   reservation_id: number | null;
   kind: "RESERVATION_CONFIRMED" | "RESERVATION_CANCELLED" | "WAITLIST_OFFERED";
   message: string;
+  reservation_status: Reservation["status"] | null;
+  reservation_expires_at: string | null;
   created_at: string;
 };
 

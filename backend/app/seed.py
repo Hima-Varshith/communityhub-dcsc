@@ -50,6 +50,15 @@ def seed() -> None:
                 """,
                 (key, ids[email], category, mode, title, description, capacity, price, begins, ends),
             )
+        for key, area in (
+            ("lamp", "Campus neighborhood"), ("books", "Campus neighborhood"),
+            ("chair", "North Boulder"), ("tutoring", "Online"),
+            ("moving", "Central Boulder"), ("badminton", "East Boulder"),
+        ):
+            conn.execute(
+                "UPDATE listings SET location = %s WHERE seed_key = %s AND location IS NULL",
+                (area, key),
+            )
         listing_ids = {
             row["seed_key"]: row["id"]
             for row in conn.execute(

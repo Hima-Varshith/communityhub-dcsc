@@ -4,11 +4,11 @@ A community marketplace for items, services, and activities, built by Hima Varsh
 
 ## What works
 
-- Browse listings with category filters, search, sorting, and paging; owners can post with one optional JPEG, PNG, or WebP photo (up to 5 MB).
+- Browse listings with category filters, search, sorting, and paging; owners can post with an optional area and one JPEG, PNG, or WebP photo (up to 5 MB).
 - Reserve one unit, confirm or cancel a pending hold, and join a waitlist when a listing is full.
 - Receive waitlist offers and in-app notifications through the scheduler and RabbitMQ worker.
 - Browse listing metadata through Redis; PostgreSQL supplies current availability and decides reservations.
-- Use the React interface for browsing, posting, listing details, and personal activity with a current/history switch.
+- Use listing details to see the poster, area, asking price or time, confirmed bookings, temporary holds, and the next reservation step. My activity shows hold deadlines and keeps waitlist-offer notifications aligned with reservation status.
 
 ## Run locally
 
